@@ -1,0 +1,1803 @@
+<title>CFT Visualization</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: slim toolbar on top, collapsible control rail on the left, linked image panels on the right, status line below.
+   Dark-first with a full light theme. Channel colours (cyan GFP, orange tdTomato) are reserved for data; the UI uses a
+   deep purple accent so it never competes with the signal. */
+:root{
+  --bg:#0a0710; --surface:#120e19; --surface2:#191423; --surface3:#221b2f;
+  --line:#241c31; --line2:#37294c; --fg:#ece8f3; --mute:#a097b0; --faint:#6a6079;
+  --accent:#a186bd; --accent-d:#49266a; --blue:#368dcc; --sky:#6ccdf3;
+  --gfp:#2de2e6; --tdt:#ff8f45; --rgb:#e8a6a6; --gfp-ink:#2de2e6; --tdt-ink:#ff8f45; --rgb-ink:#e8a6a6;
+  --good:#5fd39a; --warn:#f2c14e; --bad:#ff6b73; --lime:#b5f23d; --hero-glow:#24133a; --canvas:#000; --logo1:#a186bd; --logo2:#2de2e6; --logo3:#ff8f45;
+  --sans:'Barlow',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){
+    --bg:#f5f2f9; --surface:#ffffff; --surface2:#f1edf7; --surface3:#e6dff1;
+    --line:#e4dced; --line2:#cdc2dd; --fg:#1c1327; --mute:#615572; --faint:#8d819e;
+    --accent:#49266a; --accent-d:#49266a; --blue:#2a78b4; --sky:#1f7cb5;
+    --gfp-ink:#078f95; --tdt-ink:#cf5a12; --rgb-ink:#b05a5a;
+    --good:#1f9a63; --warn:#9a6b00; --bad:#d23a43; --lime:#5f8a05; --hero-glow:#e6dbf4; --logo1:#6e4a96; --logo2:#08a9b0; --logo3:#e8661a;
+    color-scheme:light;
+  }
+}
+:root[data-theme="light"]{
+    --bg:#f5f2f9; --surface:#ffffff; --surface2:#f1edf7; --surface3:#e6dff1;
+    --line:#e4dced; --line2:#cdc2dd; --fg:#1c1327; --mute:#615572; --faint:#8d819e;
+    --accent:#49266a; --accent-d:#49266a; --blue:#2a78b4; --sky:#1f7cb5;
+    --gfp-ink:#078f95; --tdt-ink:#cf5a12; --rgb-ink:#b05a5a;
+    --good:#1f9a63; --warn:#9a6b00; --bad:#d23a43; --lime:#5f8a05; --hero-glow:#e6dbf4; --logo1:#6e4a96; --logo2:#08a9b0; --logo3:#e8661a;
+    color-scheme:light;
+}
+#app[data-canvas="white"]{--canvas:#fff}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 var(--sans);overflow-x:hidden;-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--surface2);border:1px solid var(--line2);border-radius:3px;padding:5px 12px;cursor:pointer;transition:border-color .12s,background .12s}
+button:hover{border-color:var(--accent);background:var(--surface3)}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.on{background:var(--accent-d);color:#fff;border-color:var(--accent);font-weight:600}
+button.ghost{background:transparent}
+select,input[type=number],input[type=text]{background:var(--surface2);border:1px solid var(--line2);border-radius:3px;padding:4px 8px;min-width:0}
+input[type=checkbox]{accent-color:var(--accent);width:14px;height:14px;margin:0}
+label{cursor:pointer}
+
+/* sliders */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:18px;margin:0;background:transparent;min-width:0;--c:var(--accent)}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:var(--line2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;margin-top:-5px;background:var(--c);border:2px solid var(--surface);box-shadow:0 0 0 1px var(--c)}
+input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:var(--line2)}
+input[type=range]::-moz-range-thumb{width:10px;height:10px;border-radius:50%;background:var(--c);border:2px solid var(--surface);box-shadow:0 0 0 1px var(--c)}
+
+#app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%;min-height:600px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* toolbar */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:9px 0 10px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;margin-right:4px}
+.brand svg{flex:none}
+.brand b{font-weight:700;letter-spacing:.02em;font-size:16px;text-transform:uppercase}
+.brand small{display:block;color:var(--sky);font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;margin-top:-1px;font-weight:500}
+.grp{display:flex;align-items:center;gap:6px}
+.grp>label{color:var(--mute);font-size:12px}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--line2);border-radius:4px;padding:2px}
+.seg button{border:0;background:transparent;border-radius:3px;padding:4px 12px;color:var(--mute);font-weight:500;min-width:40px}
+.seg button:hover{color:var(--fg);background:var(--surface2)}
+.seg button.on{background:var(--accent-d);color:#fff;box-shadow:inset 0 -2px 0 var(--sky)}
+.sp{flex:1}
+
+/* layout */
+.work{display:grid;grid-template-columns:332px minmax(0,1fr);min-height:0}
+.side{overflow-y:auto;min-height:0;padding:6px 14px 18px 0;border-right:1px solid var(--line);scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.stage{position:relative;min-width:0;min-height:0;background:var(--canvas)}
+#panels{position:absolute;inset:0;display:grid;gap:2px;background:var(--line);
+  grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));grid-template-rows:repeat(var(--rows,1),minmax(0,1fr))}
+.panel{position:relative;min-width:0;min-height:0;background:var(--canvas);overflow:hidden}
+.panel canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+#panels.roi .panel canvas{cursor:cell}
+#panels.zbox .panel canvas{cursor:zoom-in}
+.tag{position:absolute;left:10px;top:9px;z-index:2;display:flex;gap:7px;align-items:center;font:500 11px var(--mono);color:#eef2f8;background:rgba(8,10,14,.62);backdrop-filter:blur(6px);padding:3px 8px;border-radius:5px;pointer-events:none;max-width:calc(100% - 20px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:1px solid rgba(255,255,255,.07)}
+.tag i{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.legend{position:absolute;right:10px;top:9px;z-index:2;display:flex;flex-direction:column;gap:5px;align-items:flex-end;pointer-events:none;max-width:60%}
+.lg{display:flex;align-items:center;gap:8px;background:rgba(10,8,16,.66);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.1);border-radius:4px;padding:4px 10px 4px 8px;color:#f3f1f8;font:600 12.5px var(--sans);letter-spacing:.02em;white-space:nowrap;overflow:hidden}
+.lg i{width:26px;height:8px;border-radius:2px;display:block;flex:none;border:1px solid rgba(255,255,255,.28)}
+.lg small{color:#bdb6cc;font:500 12px var(--sans);letter-spacing:0;overflow:hidden;text-overflow:ellipsis}
+.modal{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(5,4,10,.62);backdrop-filter:blur(3px)}
+.modal .card{background:var(--surface);border:1px solid var(--line2);border-radius:5px;width:min(460px,100%);max-height:calc(100% - 32px);overflow:auto;padding:16px 18px 18px;box-shadow:0 24px 70px rgba(0,0,0,.5)}
+.modal .mh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.modal .mh b{font-size:16px;letter-spacing:.05em;text-transform:uppercase}
+.modal h4{margin:16px 0 4px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.modal p.note{margin-top:4px}
+.stage.dragging::after{content:"Drop to load";position:absolute;inset:8px;z-index:8;border:2px dashed var(--accent);border-radius:6px;background:rgba(161,134,189,.1);display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:600;color:var(--accent);pointer-events:none}
+
+/* status */
+.status{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:7px 0;border-top:1px solid var(--line);color:var(--mute);font:11px var(--mono)}
+.status b{color:var(--fg);font-weight:500}
+.status .hint{margin-left:auto;color:var(--faint);font-family:var(--sans)}
+
+/* sidebar sections */
+details.sec{border-bottom:1px solid var(--line);padding:2px 0 8px}
+details.sec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:9px 0 7px;font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--mute);font-weight:600;user-select:none}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::before{content:"";width:6px;height:6px;border-right:1.5px solid var(--faint);border-bottom:1.5px solid var(--faint);transform:rotate(-45deg);transition:transform .15s;margin:0 2px 0 2px}
+details.sec[open]>summary::before{transform:rotate(45deg)}
+details.sec>summary:hover{color:var(--fg)}
+
+.ch{border:1px solid var(--line);border-radius:4px;background:var(--surface);padding:10px 11px 11px;margin-bottom:9px}
+.ch.off .body{opacity:.38;pointer-events:none}
+.chh{display:flex;align-items:center;gap:8px}
+.chh .swatch{width:10px;height:10px;border-radius:3px;flex:none;background:var(--c)}
+input[type=text].lab{background:transparent;border:0;border-bottom:1px solid transparent;border-radius:0;padding:1px 2px;min-width:0;color:var(--fg)}
+input[type=text].lab:hover,input[type=text].lab:focus{border-bottom-color:var(--line2);background:var(--surface2)}
+input[type=text].lab.name{font-weight:600;font-size:14px;flex:1;width:100%}
+input[type=text].lab.desc{display:block;width:calc(100% - 18px);margin:4px 0 0 18px;font-size:12.5px;color:var(--mute)}
+.mrow{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:7px}
+.mrow .pip{width:10px;height:10px;border-radius:2px;background:var(--warn)}
+.mrow input[type=text]{width:100%}
+.mrow label{display:flex;gap:5px;align-items:center;color:var(--mute);font-size:12px;white-space:nowrap}
+.sub{color:var(--mute);font-size:11.5px}
+.file{font:11px var(--mono);color:var(--faint);margin:3px 0 0 18px;overflow-wrap:anywhere}
+.lutbar{height:6px;border-radius:3px;margin:9px 0 0;border:1px solid var(--line2)}
+.hist{display:block;width:100%;height:42px;margin-top:8px;border-radius:5px;background:var(--bg)}
+.row{display:grid;grid-template-columns:30px minmax(0,1fr) 58px;gap:8px;align-items:center;margin-top:3px}
+.row>span{color:var(--mute);font-size:11px}
+.row input[type=number]{width:58px;font:11px var(--mono);padding:2px 5px}
+.row2{display:flex;gap:7px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.num{font:11px var(--mono);color:var(--fg);text-align:right}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px;margin:0}
+.kv dt{color:var(--mute);font-size:12px} .kv dd{margin:0;font:11px var(--mono);word-break:break-word}
+.note{color:var(--faint);font-size:11.5px;margin:7px 0 0;line-height:1.5}
+.pill{display:inline-block;font:500 10.5px var(--mono);padding:1px 6px;border-radius:99px;background:var(--surface3);color:var(--mute)}
+
+table{border-collapse:collapse;width:100%;font:11px var(--mono);margin-top:8px}
+th,td{padding:5px 5px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left;font-family:var(--sans);font-weight:500}
+th{color:var(--mute);font-weight:500;font-size:10.5px}
+.orgrow{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:var(--surface);margin-top:6px;cursor:pointer}
+.orgrow:hover{border-color:var(--accent)} .orgrow.sel{border-color:var(--accent);background:var(--surface2)}
+.orgrow .pip{width:10px;height:10px;border-radius:2px}
+.orgrow b{font-weight:600} .orgrow .st{grid-column:2 / 4;font:11px var(--mono);color:var(--mute)}
+.orgrow button{padding:0 7px;line-height:20px}
+#rep .card{width:min(980px,100%)}
+#rep canvas{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:4px;background:var(--surface)}
+.roi-card{border:1px solid var(--line);border-radius:4px;background:var(--surface);padding:7px 9px;margin-top:7px}
+.roi-card b{font-weight:600;color:var(--lime)}
+.roi-card .kv{margin-top:4px}
+
+/* empty state */
+#drop{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;padding:24px;
+  background:radial-gradient(1000px 540px at 50% 36%,var(--hero-glow) 0%,var(--bg) 72%)}
+.hero{max-width:560px;width:100%;text-align:center}
+.hero svg.mark{display:block;margin:0 auto 14px;max-width:150px;width:42%;filter:drop-shadow(0 6px 22px rgba(161,134,189,.35))}
+.hero h2{margin:0 0 8px;font-size:24px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+.hero p{margin:0 auto;color:var(--mute);max-width:46ch}
+.hero .btns{display:flex;gap:9px;justify-content:center;margin:20px 0 18px;flex-wrap:wrap}
+.hero .btns button{padding:8px 16px;font-weight:500}
+.hero .btns button.primary{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:600}
+.slots{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+.slot{display:flex;align-items:center;gap:7px;border:1px solid var(--line2);border-radius:3px;padding:4px 12px 4px 9px;font-size:12px;color:var(--mute);background:var(--surface)}
+.slot i{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--faint)}
+.slot.ok{color:var(--fg);border-color:rgba(95,211,154,.45)}
+.slot.ok i{background:var(--good);border-color:var(--good)}
+.fine{font-size:11.5px;color:var(--faint);margin-top:16px!important}
+
+#busy{position:absolute;inset:0;z-index:9;display:none;align-items:center;justify-content:center;background:rgba(5,7,10,.72);backdrop-filter:blur(3px)}
+#busy.show{display:flex}
+#busy .card{background:var(--surface2);border:1px solid var(--line2);border-radius:5px;padding:18px 22px;min-width:300px;max-width:90%;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+#busy-t{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pbar{height:4px;background:var(--line2);border-radius:2px;margin-top:12px;overflow:hidden}
+.pbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--sky));transition:width .1s}
+#toasts{position:fixed;left:50%;bottom:calc(46px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:20;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;width:min(560px,calc(100% - 32px))}
+.toast{background:var(--surface3);border:1px solid var(--line2);border-left:3px solid var(--warn);border-radius:4px;padding:8px 12px;font-size:13px;box-shadow:0 8px 30px rgba(0,0,0,.5);width:100%}
+.toast.bad{border-left-color:var(--bad)} .toast.good{border-left-color:var(--good)}
+
+@media (max-width:820px){
+  #app{height:auto}
+  .work{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 72vh}
+  .side{border-right:0;border-bottom:1px solid var(--line);padding-right:0}
+  .stage{min-height:72vh}
+  #panels{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:none!important;grid-auto-rows:minmax(260px,1fr);position:relative;min-height:72vh}
+  .status .hint{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div id="app">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <!-- Three isometric slices: white light (violet), GFP (cyan), tdTomato (orange). Overlaps blend like an overlay; each slice carries one signal. -->
+    <symbol id="cftBig" viewBox="0 0 120 120">
+      <g stroke-linejoin="round" stroke-width="2.2">
+        <path d="M60 66L104 84L60 102L16 84Z" fill="var(--logo1)" fill-opacity=".20" stroke="var(--logo1)"/>
+        <path d="M60 40L104 58L60 76L16 58Z" fill="var(--logo2)" fill-opacity=".20" stroke="var(--logo2)"/>
+        <path d="M60 14L104 32L60 50L16 32Z" fill="var(--logo3)" fill-opacity=".20" stroke="var(--logo3)"/>
+      </g>
+      <ellipse cx="60" cy="84" rx="9" ry="4.4" fill="var(--logo1)" fill-opacity=".85"/>
+      <ellipse cx="60" cy="58" rx="9" ry="4.4" fill="var(--logo2)" fill-opacity=".85"/>
+      <ellipse cx="60" cy="32" rx="9" ry="4.4" fill="var(--logo3)" fill-opacity=".85"/>
+    </symbol>
+    <symbol id="cftSm" viewBox="0 0 120 120">
+      <g stroke-linejoin="round" stroke-width="7">
+        <path d="M60 64L108 84L60 104L12 84Z" fill="var(--logo1)" fill-opacity=".3" stroke="var(--logo1)"/>
+        <path d="M60 38L108 58L60 78L12 58Z" fill="var(--logo2)" fill-opacity=".3" stroke="var(--logo2)"/>
+        <path d="M60 12L108 32L60 52L12 32Z" fill="var(--logo3)" fill-opacity=".3" stroke="var(--logo3)"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+  <div class="bar">
+    <div class="brand">
+      <svg width="30" height="30" viewBox="0 0 120 120" aria-hidden="true"><use href="#cftSm" width="120" height="120"/></svg>
+      <div><b>CFT Visualization</b><small>Cryo-fluorescence tomography</small></div>
+    </div>
+    <div class="grp"><button id="btn-open">Open files</button><button id="btn-dir" class="ghost">Open folder</button></div>
+    <div class="seg" id="tabs" role="tablist" aria-label="View">
+      <button data-v="xy" class="on">XY</button><button data-v="xz">XZ</button><button data-v="yz">YZ</button><button data-v="4p">4P</button><button data-v="3d">3D</button>
+    </div>
+    <div class="grp"><label for="mode">Display</label>
+      <select id="mode"><option value="overlay">Overlay</option><option value="side">Side-by-side</option><option value="tile">Tile</option></select>
+    </div>
+    <div class="grp"><div class="seg"><button id="z-in" title="Zoom in">+</button><button id="z-out" title="Zoom out">&minus;</button><button id="z-fit" title="Reset zoom and pan">Fit</button><button id="z-box" title="Drag a box on an image to zoom into it (Z)">Zoom area</button><button id="z-smooth" class="on" title="Smooth the image when zoomed in, or show raw voxels">Smooth</button></div></div>
+    <div class="grp"><button id="btn-export" class="on" title="Save the current view as an image or record a video">Export</button></div>
+    <div class="grp"><button id="tool-roi" title="Draw a freehand region on a 2D view to measure area and intensity">ROI tool</button></div>
+    <span class="sp"></span>
+    <div class="grp"><label>Theme</label><div class="seg" id="seg-theme"><button data-t="dark" class="on">Dark</button><button data-t="light">Light</button></div></div>
+    <div class="grp"><label>Canvas</label><div class="seg" id="seg-canvas"><button data-c="black" class="on">Black</button><button data-c="white">White</button></div></div>
+    <input type="file" id="file" multiple accept=".tif,.tiff,.json" hidden>
+    <input type="file" id="dir" webkitdirectory multiple hidden>
+  </div>
+
+  <div class="work">
+    <aside class="side" id="side">
+      <details class="sec" open><summary>Channels</summary>
+        <div class="ch" id="c-rgb" data-k="rgb" style="--c:var(--rgb)">
+          <div class="chh"><input type="checkbox" id="vis-rgb" checked aria-label="Show RGB"><span class="swatch"></span><input type="text" class="lab name" id="lab-rgb-name" aria-label="RGB channel name" maxlength="40"></div>
+          <input type="text" class="lab desc" id="lab-rgb-desc" placeholder="What this shows" aria-label="RGB description" maxlength="80">
+          <div class="file" id="nm-rgb">white light &middot; not loaded</div>
+          <div class="body"><div class="row"><span>Gain</span><input type="range" id="rgb-gain" min="20" max="160" value="100"><span class="num" id="rgb-gainv">1.0</span></div></div>
+        </div>
+        <div class="ch" id="c-gfp" data-k="gfp" style="--c:var(--gfp)">
+          <div class="chh"><input type="checkbox" id="vis-gfp" checked aria-label="Show GFP"><span class="swatch"></span><input type="text" class="lab name" id="lab-gfp-name" aria-label="Green channel name" maxlength="40"></div>
+          <input type="text" class="lab desc" id="lab-gfp-desc" placeholder="What it represents, e.g. reporter or dye" aria-label="Green channel description" maxlength="80">
+          <div class="file" id="nm-gfp">ex 470 / em 511 &middot; not loaded</div>
+          <div class="body">
+            <canvas class="hist" id="hist-gfp"></canvas>
+            <div class="lutbar" id="lutbar-gfp"></div>
+            <div class="row2"><span class="sub">LUT</span><select id="lut-gfp"></select><button id="auto-gfp">Auto</button></div>
+            <div class="row"><span>Min</span><input type="range" id="gfp-min" min="0" max="1000" value="0"><input type="number" id="gfp-minv" min="0" max="65535"></div>
+            <div class="row"><span>Max</span><input type="range" id="gfp-max" min="0" max="1000" value="500"><input type="number" id="gfp-maxv" min="1" max="65535"></div>
+            <div class="row"><span>Gamma</span><input type="range" id="gfp-gam" min="30" max="300" value="100"><span class="num" id="gfp-gamv">1.00</span></div>
+          </div>
+        </div>
+        <div class="ch" id="c-tdt" data-k="tdt" style="--c:var(--tdt)">
+          <div class="chh"><input type="checkbox" id="vis-tdt" checked aria-label="Show tdTomato"><span class="swatch"></span><input type="text" class="lab name" id="lab-tdt-name" aria-label="Red channel name" maxlength="40"></div>
+          <input type="text" class="lab desc" id="lab-tdt-desc" placeholder="What it represents, e.g. reporter or dye" aria-label="Red channel description" maxlength="80">
+          <div class="file" id="nm-tdt">ex 555 / em 586 &middot; not loaded</div>
+          <div class="body">
+            <canvas class="hist" id="hist-tdt"></canvas>
+            <div class="lutbar" id="lutbar-tdt"></div>
+            <div class="row2"><span class="sub">LUT</span><select id="lut-tdt"></select><button id="auto-tdt">Auto</button></div>
+            <div class="row"><span>Min</span><input type="range" id="tdt-min" min="0" max="1000" value="0"><input type="number" id="tdt-minv" min="0" max="65535"></div>
+            <div class="row"><span>Max</span><input type="range" id="tdt-max" min="0" max="1000" value="500"><input type="number" id="tdt-maxv" min="1" max="65535"></div>
+            <div class="row"><span>Gamma</span><input type="range" id="tdt-gam" min="30" max="300" value="100"><span class="num" id="tdt-gamv">1.00</span></div>
+          </div>
+        </div>
+        <p class="note">Histograms are log-scaled counts on the same cubic scale as the Min / Max sliders. Numbers are raw 16-bit values.</p>
+      </details>
+
+      <details class="sec" open><summary>Position</summary>
+        <div class="row"><span>X</span><input type="range" id="px" min="0" max="0" value="0"><span class="num" id="pxv">0</span></div>
+        <div class="row"><span>Y</span><input type="range" id="py" min="0" max="0" value="0"><span class="num" id="pyv">0</span></div>
+        <div class="row"><span>Z</span><input type="range" id="pz" min="0" max="0" value="0"><span class="num" id="pzv">0</span></div>
+        <div class="row2"><span class="sub">Crosshair</span><select id="crosssel"><option value="auto">Auto</option><option value="on">Always</option><option value="off">Off</option></select><span class="sub">Auto: only in 4P or while you drag</span></div>
+        <div class="row2"><span class="sub">RGB z offset</span><input type="number" id="zoff" value="-8" step="1" style="width:64px"><span class="sub">slices</span></div>
+        <p class="note">RGB starts at slice 41 and fluorescence at slice 1, so after 5&times; downsampling they differ by about 8 slices. If organs look shifted in the overlay, nudge this value.</p>
+        <div class="row2"><span class="sub">Voxel size</span><input type="number" id="voxel" value="175" step="1" style="width:64px"><span class="sub">&micro;m</span></div>
+      </details>
+
+      <details class="sec"><summary>3D view</summary>
+        <div class="row2" style="margin-top:2px"><label><input type="checkbox" id="spin"> Auto-rotate</label><label><input type="checkbox" id="sil" checked> Body outline</label></div>
+        <div class="row2"><label title="Show only signal between the outer mouse boundaries, which removes edge noise from the board"><input type="checkbox" id="clip" checked> Crop edge noise</label></div>
+        <div class="row2"><span class="sub">Quality</span><select id="qual"><option value="2">High (2&times;)</option><option value="3" selected>Medium (3&times;)</option><option value="4">Low (4&times;)</option></select><button id="cam-reset">Reset view</button></div>
+        <p class="note">Maximum-intensity projection. Drag to rotate, right-drag or Shift-drag to pan, wheel to zoom. The outline comes from the RGB tissue mask.</p>
+      </details>
+
+      <details class="sec" open><summary>Organs</summary>
+        <div class="row2" style="margin-top:2px"><span class="sub">Mouse</span><select id="org-mouse" style="flex:1"></select><span class="sub">Organ</span><select id="org-name" style="flex:1.3"></select></div>
+        <div class="row2"><input type="text" id="org-custom" placeholder="Add a custom organ" maxlength="40" style="flex:1"><button id="org-add">Add</button></div>
+        <div class="row2"><button id="org-draw" title="Outline the selected organ on a few slices">Draw outlines</button><button id="org-undo" class="ghost">Undo</button><button id="org-clear" class="ghost">Clear organ</button></div>
+        <p class="note" id="org-hint">Pick a mouse and an organ, press Draw outlines, then outline the organ on a few slices (every 5 to 10 slices works well). Use the same view (XY, XZ or YZ) for one organ. Organs with two parts, like kidneys, can have two outlines on the same slice.</p>
+        <div id="org-list"></div>
+        <div class="row2"><button id="org-calc" class="on">Compute</button><button id="org-report">Report</button></div>
+        <div class="row2"><button id="org-save" class="ghost">Save outlines</button><button id="org-load" class="ghost">Load outlines</button></div>
+        <input type="file" id="org-file" accept=".json" hidden>
+        <p class="note">Between outlined slices the shape is interpolated, so the organ becomes a 3D region. Compute gives its volume and the mean, SD of each channel (raw values).</p>
+      </details>
+
+      <details class="sec"><summary>ROI measurements</summary>
+        <div class="row2" style="margin-top:2px"><button id="roi-clear">Clear</button><button id="roi-copy">Copy table</button></div>
+        <p class="note" id="roi-hint">Turn on ROI tool in the toolbar, then drag on an image to outline an organ.</p>
+        <div id="roi-out"></div>
+        <p class="note">Measures the outlined region on the current slice: area in mm&sup2; and mean, SD, min and max of each channel (raw values). Outline the same organ on a few slices for a stable estimate.</p>
+      </details>
+
+      <details class="sec" open><summary>Mouse regions</summary>
+        <div class="row2" style="margin-top:2px"><span class="sub">X bounds (px)</span>
+          <input type="number" id="mx0" style="width:56px" title="Left edge"><input type="number" id="mx1" style="width:56px" title="Mouse 1 | Mouse 2"><input type="number" id="mx2" style="width:56px" title="Mouse 2 | Mouse 3"><input type="number" id="mx3" style="width:56px" title="Right edge">
+        </div>
+        <div style="margin-top:10px"><span class="sub">Names, left to right. Flip turns only that mouse head to tail (turn on Flip boxes to see the area it covers). Align lines the three mice up on one row.</span></div>
+        <div class="mrow"><span class="pip"></span><input type="text" id="mn0" aria-label="Mouse 1 name" maxlength="30"><label title="Rotate this mouse 180 degrees in the image plane, head to tail, in every view and in 3D"><input type="checkbox" id="mf0"> Flip 180&deg;</label></div>
+        <div class="mrow"><span class="pip"></span><input type="text" id="mn1" aria-label="Mouse 2 name" maxlength="30"><label title="Rotate this mouse 180 degrees in the image plane, head to tail, in every view and in 3D"><input type="checkbox" id="mf1"> Flip 180&deg;</label></div>
+        <div class="mrow"><span class="pip"></span><input type="text" id="mn2" aria-label="Mouse 3 name" maxlength="30"><label title="Rotate this mouse 180 degrees in the image plane, head to tail, in every view and in 3D"><input type="checkbox" id="mf2"> Flip 180&deg;</label></div>
+        <div class="row2"><label title="Shift each mouse up or down so the three share one centre line. The space left behind is filled with board background."><input type="checkbox" id="alignrow" checked> Align the mice on one row</label></div>
+        <div class="row2"><span class="sub">Cutoff</span><span class="sub" id="cutl-gfp" style="color:var(--gfp-ink)">GFP</span><input type="number" id="cut-gfp" value="150" style="width:64px"><span class="sub" id="cutl-tdt" style="color:var(--tdt-ink)">tdTomato</span><input type="number" id="cut-tdt" value="150" style="width:64px"></div>
+        <div class="row2"><label><input type="checkbox" id="shown" checked> Names on image</label><label><input type="checkbox" id="showb"> Boundary lines</label><label><input type="checkbox" id="showbox"> Flip boxes</label></div>
+        <div class="row2"><span class="sp"></span><button id="stat-run" class="on">Compute</button></div>
+        <div id="stat-out"></div>
+        <p class="note">Total signal is the sum of (value &minus; cutoff) over voxels above the cutoff. Set the cutoff above the autofluorescence of the uninjected mouse before comparing.</p>
+      </details>
+
+      <details class="sec"><summary>Saved views</summary>
+        <div class="row2" style="margin-top:2px"><input type="text" id="sv-name" placeholder="View name" style="flex:1"><button id="sv-save">Save</button></div>
+        <div class="row2"><select id="sv-list" style="flex:1"></select><button id="sv-load">Load</button><button id="sv-del" class="ghost">Delete</button></div>
+        <p class="note">Stores channel visibility, LUTs, ranges, gamma, view and display mode in this browser only.</p>
+      </details>
+
+      <details class="sec" open><summary>Dataset</summary>
+        <dl class="kv" id="info"><dt>Volume</dt><dd>&mdash;</dd></dl>
+      </details>
+    </aside>
+
+    <section class="stage" id="stage">
+      <div id="panels"></div>
+      <div id="drop">
+        <div class="hero">
+          <svg class="mark" viewBox="0 0 120 120" aria-hidden="true"><use href="#cftBig" width="120" height="120"/></svg>
+          <h2>Load a CFT dataset</h2>
+          <p>Drop the GFP, tdTomato and RGB TIFF files here, along with <code>study_detail.json</code> if you have it. Dropping the whole folder works too.</p>
+          <div class="btns"><button id="drop-open" class="primary">Choose files</button><button id="drop-dir">Choose folder</button></div>
+          <div class="slots"><span class="slot" id="slot-gfp"><i></i>GFP</span><span class="slot" id="slot-tdt"><i></i>tdTomato</span><span class="slot" id="slot-rgb"><i></i>RGB</span><span class="slot" id="slot-json"><i></i>study_detail.json</span></div>
+          <p class="fine">Files are read in your browser and never uploaded. Uncompressed ImageJ TIFF stacks (16-bit grayscale or 8-bit RGB) are supported. A 240-slice stack is about 240 MB and takes a few seconds to read. macOS hidden files starting with &ldquo;._&rdquo; are ignored.</p>
+        </div>
+      </div>
+      <div id="busy"><div class="card"><div id="busy-t">Reading&hellip;</div><div class="pbar"><i id="busy-p"></i></div><button id="busy-cancel" hidden style="margin-top:12px">Cancel recording</button></div></div>
+    </section>
+  </div>
+
+  <div class="status" id="status">
+    <span id="st-pos">Hover over an image to read voxel values</span><span id="st-val"></span>
+    <span class="hint">Wheel: change slice &nbsp;&middot;&nbsp; Z: zoom area &nbsp;&middot;&nbsp; Double-click: zoom in &nbsp;&middot;&nbsp; Ctrl/&#8984; + wheel: zoom &nbsp;&middot;&nbsp; Drag: move crosshair &nbsp;&middot;&nbsp; Shift or right-drag: pan</span>
+  </div>
+</div>
+<div id="toasts" aria-live="polite"></div>
+<div class="modal" id="exp" hidden>
+  <div class="card" role="dialog" aria-label="Export">
+    <div class="mh"><b>Export</b><button id="exp-x" class="ghost">Close</button></div>
+    <h4>Image</h4>
+    <p class="note">Saves exactly what you see in the viewer, including the channel legend and mouse names, as a PNG.</p>
+    <div class="row2"><button id="exp-png" class="on">Save PNG</button></div>
+    <h4>Video</h4>
+    <div class="row2"><span class="sub">Type</span><select id="exp-type"><option value="scroll">Scroll through slices</option><option value="rot">Rotate in 3D</option></select></div>
+    <div class="row2"><span class="sub">Length</span><select id="exp-len"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="20">20 s</option></select><span class="sub">Frame rate</span><select id="exp-fps"><option value="24" selected>24 fps</option><option value="30">30 fps</option></select></div>
+    <div class="row2"><button id="exp-vid" class="on">Record video</button></div>
+    <p class="note" id="exp-note">Scrolling follows the current view: XY steps through z, XZ through y, YZ through x. Rotate spins the 3D view once around. The video shows the view as it is now (channels, ranges, flips, theme), so set it up first. Recording takes about as long as the clip.</p>
+  </div>
+</div>
+<div class="modal" id="rep" hidden>
+  <div class="card" role="dialog" aria-label="Organ report">
+    <div class="mh"><b>Organ report</b><button id="rep-x" class="ghost">Close</button></div>
+    <div class="row2" style="margin-top:0"><span class="sub">Channel</span><select id="rep-ch"></select><label><input type="checkbox" id="rep-log" checked> Log scale</label><span class="sp"></span><button id="rep-png">Save PNG</button><button id="rep-csv">Save CSV</button><button id="rep-copy" class="ghost">Copy CSV</button></div>
+    <canvas id="rep-cv" width="1800" height="900" style="margin-top:10px"></canvas>
+    <p class="note" id="rep-note">One bar per mouse and organ: the mean raw fluorescence inside the 3D organ region. With one animal per group there are no error bars or statistics.</p>
+  </div>
+</div>
+<div class="modal" id="imgview" hidden>
+  <div class="card"><div class="mh"><b>Right-click to save</b><button id="iv-x" class="ghost">Close</button></div><img id="iv-img" alt="Exported view" style="max-width:100%;display:block;border-radius:3px"></div>
+</div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const tick = () => new Promise(r => setTimeout(r, 0));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const CH_COL = {gfp: '#2de2e6', tdt: '#ff8f45', rgb: '#e8a6a6'};
+const MICE = ['Mouse 1', 'Mouse 2', 'Mouse 3'];
+
+function toast(msg, kind){
+  const el = document.createElement('div'); el.className = 'toast ' + (kind || ''); el.textContent = msg;
+  $('#toasts').appendChild(el); setTimeout(() => el.remove(), kind === 'bad' ? 9000 : 5500);
+}
+
+/* ---------- LUTs ---------- */
+function lutFrom(stops){
+  const t = new Uint8Array(768);
+  for (let i = 0; i < 256; i++){
+    const u = i / 255; let k = 0;
+    while (k < stops.length - 2 && u > stops[k + 1][0]) k++;
+    const [u0, c0] = stops[k], [u1, c1] = stops[k + 1], f = (u - u0) / (u1 - u0);
+    for (let c = 0; c < 3; c++) t[i * 3 + c] = Math.round(c0[c] + (c1[c] - c0[c]) * f);
+  }
+  return t;
+}
+const ramp = c => lutFrom([[0, [0, 0, 0]], [1, c]]);
+const LUTS = {
+  Cyan: ramp([0, 255, 255]), Green: ramp([0, 255, 0]), Magenta: ramp([255, 0, 255]), Red: ramp([255, 0, 0]),
+  Yellow: ramp([255, 255, 0]), Gray: ramp([255, 255, 255]),
+  Fire: lutFrom([[0, [0, 0, 0]], [.2, [40, 0, 110]], [.4, [165, 0, 100]], [.6, [240, 50, 20]], [.8, [255, 170, 0]], [1, [255, 255, 210]]])
+};
+function lutGradient(t){
+  const s = [];
+  for (let i = 0; i <= 8; i++){ const q = Math.round(i / 8 * 255) * 3; s.push('rgb(' + t[q] + ',' + t[q + 1] + ',' + t[q + 2] + ') ' + Math.round(i / 8 * 100) + '%'); }
+  return 'linear-gradient(90deg,' + s.join(',') + ')';
+}
+
+/* ---------- state ---------- */
+const S = {
+  vols: {gfp: null, tdt: null, rgb: null},
+  dims: null, zr: 1, zoff: -8, voxel: 175, meta: null,
+  pos: {x: 0, y: 0, z: 0},
+  view: 'xy', mode: 'overlay',
+  ch: {
+    gfp: {on: true, lutName: 'Cyan', lut: LUTS.Cyan, min: 0, max: 1500, gamma: 1, map: new Uint8Array(65536)},
+    tdt: {on: true, lutName: 'Fire', lut: LUTS.Fire, min: 0, max: 1500, gamma: 1, map: new Uint8Array(65536)},
+    rgb: {on: true, gain: 1}
+  },
+  zbox: false, zrect: null, smooth: true, cam: {}, cam3: {yaw: 0, pitch: 0, zoom: 1, px: 0, py: 0},
+  mice: {x: [0, 0, 0, 0], show: true},
+  roi: {tool: false, list: [], cur: null, n: 0}
+};
+const zoffEff = () => (S.vols.gfp || S.vols.tdt) ? S.zoff : 0;
+const FILT = {gfp: 'ex 470 / em 511', tdt: 'ex 555 / em 586', rgb: 'white light'};
+S.lab = {gfp: {name: 'GFP', desc: ''}, tdt: {name: 'tdTomato', desc: ''}, rgb: {name: 'RGB', desc: 'White light'}, mice: MICE.slice()};
+S.flip = [false, false, false]; S.fmap = null; S.canvasWhite = false; S.align = true;
+const ORG_PRESET = {
+  'CNS': ['Whole brain', 'Cortex', 'Striatum', 'Hippocampus', 'Cerebellum', 'Cervical spinal cord', 'Thoracic spinal cord', 'Lumbar spinal cord'],
+  'Peripheral': ['Liver', 'Whole kidneys', 'Kidney cortex', 'Adrenal glands', 'Spleen', 'Heart', 'Lungs', 'Quadriceps', 'Triceps', 'Bone marrow', 'Brown adipose tissue']
+};
+const ORG_COL = ['#e6194b', '#3cb44b', '#ffe119', '#4363d8', '#f58231', '#911eb4', '#46f0f0', '#f032e6', '#bcf60c', '#fabebe', '#2aa198', '#e6beff', '#9a6324', '#fffac8', '#c0392b', '#aaffc3', '#808000', '#ffd8b1', '#5b6bd6', '#9aa0a6'];
+S.org = {recs: [], custom: [], mouse: 0, name: 'Whole brain'};
+const allOrgans = () => ORG_PRESET.CNS.concat(ORG_PRESET.Peripheral, S.org.custom);
+const orgColor = name => { const i = allOrgans().indexOf(name); return ORG_COL[(i < 0 ? 0 : i) % ORG_COL.length]; }; S.guides = {names: true, bounds: false, boxes: false}; S.cross = 'auto'; S.crossActive = false;
+const L = k => S.lab[k].name || k.toUpperCase();
+const chTitle = k => L(k) + (S.lab[k].desc ? ' \u00b7 ' + S.lab[k].desc : '');
+const canvasCss = () => S.canvasWhite ? '#fff' : '#000';
+const cssv = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#888';
+function whiteTab(lut){
+  const t = new Float32Array(768);
+  for (let k = 0; k < 256; k++){
+    const u = k / 255, f = 1 - 0.45 * u;
+    for (let c = 0; c < 3; c++){ const col = lut[166 * 3 + c] * f / 255; t[k * 3 + c] = k ? 1 - u + u * col : 1; }
+  }
+  return t;
+}
+function sY(fm, x, y){
+  const dlo = fm.dlo[x], dhi = fm.dhi[x];
+  if (y >= dlo && y < dhi){ const rel = y - dlo; return fm.rev[x] ? fm.slo[x] + (dhi - dlo - 1 - rel) : fm.slo[x] + rel; }
+  if (y >= fm.slo[x] && y < fm.shi[x]) return -1;
+  return y;
+}
+function computeBoxes(){
+  if (!S.dims) return;
+  const {w, h} = S.dims, X = S.mice.x.slice().sort((a, b) => a - b), rv = S.vols.rgb, boxes = [];
+  for (let m = 0; m < 3; m++){
+    const a = clamp(X[m], 0, w), b = clamp(X[m + 1], 0, w), box = {x0: a, x1: b, y0: 0, y1: h};
+    if (rv && b > a){
+      const ya = 12, yb = h - 6, d8 = rv.data, rowc = new Float64Array(h), rowm = new Float64Array(h), colc = new Float64Array(w), zlo = rv.d * .2, zhi = rv.d * .8;
+      for (let z = 0; z < rv.d; z += 2) for (let y = ya; y < yb; y += 2){
+        let q = ((z * h + y) * w + a) * 3;
+        for (let x = a; x < b; x += 2, q += 6){ const r = d8[q], g = d8[q + 1], bl = d8[q + 2], mx = Math.max(r, g, bl), mn = Math.min(r, g, bl); if (mx - mn > 25 || r + g + bl < 360){ rowc[y]++; colc[x]++; if (z >= zlo && z <= zhi) rowm[y]++; } }
+      }
+      let y0 = -1, y1 = -1, x0 = -1, x1 = -1;
+      const src = rowm.some(v => v >= 4) ? rowm : rowc; let best = null, cs = -1, cp = -1, csum = 0;
+      const flush = () => { if (cs >= 0 && (!best || csum > best.sum)) best = {a: cs, b: cp, sum: csum}; cs = -1; csum = 0; };
+      for (let y = 0; y < h; y++){ if (src[y] >= 4){ if (cs < 0) cs = y; else if (y - cp > 6){ flush(); cs = y; } cp = y; csum += src[y]; } }
+      flush(); if (best){ y0 = best.a; y1 = best.b; }
+      for (let x = a; x < b; x++) if (colc[x] >= 4){ if (x0 < 0) x0 = x; x1 = x; }
+      let sw = 0, sy2 = 0; for (let y = 0; y < h; y++){ sw += rowm[y]; sy2 += rowm[y] * (y + .5); } if (sw) box.cy = sy2 / sw;
+      if (y0 >= 0 && x0 >= 0){ box.y0 = Math.max(12, y0 - 18); box.y1 = Math.min(h - 6, y1 + 19); box.x0 = Math.max(a, x0 - 18); box.x1 = Math.min(b, x1 + 19); }
+    }
+    boxes.push(box);
+  }
+  S.mice.boxes = boxes;
+}
+function buildFlipMap(){
+  if (!S.dims) return;
+  const {w, h} = S.dims; if (!S.mice.boxes) computeBoxes();
+  const mx = new Int32Array(w), dlo = new Int16Array(w), dhi = new Int16Array(w), slo = new Int16Array(w), shi = new Int16Array(w), rev = new Uint8Array(w), bx0 = new Int16Array(w), bx1 = new Int16Array(w);
+  for (let x = 0; x < w; x++) mx[x] = x;
+  const B = S.mice.boxes, okb = b => b && b.x1 > b.x0 && b.y1 > b.y0, valid = B.filter(okb);
+  const cdOf = (b, m) => { const c0 = b.cy != null ? b.cy : (b.y0 + b.y1) / 2; return S.flip[m] ? b.y0 + b.y1 - c0 : c0; };
+  const tgt = valid.length ? B.reduce((a, b, m) => okb(b) ? a + cdOf(b, m) : a, 0) / valid.length : 0;
+  let on = false; const disp = [];
+  for (let m = 0; m < 3; m++){
+    const b = B[m], ok = okb(b); let dy = 0;
+    if (ok && S.align){ dy = Math.round(tgt - cdOf(b, m)); dy = Math.max(-b.y0, Math.min(h - b.y1, dy)); }
+    const rv = !!S.flip[m], act = ok && (rv || dy !== 0);
+    disp.push(ok ? {x0: b.x0, x1: b.x1, y0: b.y0 + dy, y1: b.y1 + dy, active: act} : {x0: 0, x1: 0, y0: 0, y1: 0, active: false});
+    if (!act) continue;
+    on = true;
+    for (let x = b.x0; x < b.x1; x++){ mx[x] = rv ? b.x0 + b.x1 - 1 - x : x; dlo[x] = b.y0 + dy; dhi[x] = b.y1 + dy; slo[x] = b.y0; shi[x] = b.y1; rev[x] = rv ? 1 : 0; bx0[x] = b.x0; bx1[x] = b.x1; }
+  }
+  S.fmap = {mx, dlo, dhi, slo, shi, rev, bx0, bx1, on, disp};
+}
+function flipPt(xv, yv){
+  const fm = S.fmap; if (!fm || !fm.on) return [xv, yv];
+  const xi = clamp(Math.floor(xv), 0, S.dims.w - 1), slo = fm.slo[xi], shi = fm.shi[xi];
+  if (!(shi > slo && yv >= slo && yv < shi)) return [xv, yv];
+  const H = shi - slo, rel = yv - slo, dlo = fm.dlo[xi];
+  return fm.rev[xi] ? [fm.mx[xi] + (xv - xi), dlo + (H - rel)] : [xv, dlo + rel];
+}
+function srcXY(x, y){ const fm = S.fmap; if (!fm || !fm.on) return {x, y}; return {x: fm.mx[x], y: sY(fm, x, y)}; }
+
+/* ---------- TIFF reading (uncompressed, little/big endian, ImageJ stacks) ---------- */
+const TYPE_SIZE = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8};
+async function parseTiffInfo(file){
+  const h = new DataView(await file.slice(0, 8).arrayBuffer());
+  if (h.byteLength < 8) throw new Error('File is too small to be a TIFF');
+  const b0 = h.getUint8(0), b1 = h.getUint8(1);
+  const le = b0 === 0x49 && b1 === 0x49;
+  if (!le && !(b0 === 0x4d && b1 === 0x4d)) throw new Error('Not a TIFF file');
+  if (h.getUint16(2, le) !== 42) throw new Error('BigTIFF is not supported');
+  const ifd = h.getUint32(4, le);
+  const cnt = new DataView(await file.slice(ifd, ifd + 2).arrayBuffer()).getUint16(0, le);
+  const dv = new DataView(await file.slice(ifd + 2, ifd + 2 + cnt * 12).arrayBuffer());
+  const want = new Set([256, 257, 258, 259, 262, 270, 273, 277, 284, 339]);
+  const tags = {};
+  for (let i = 0; i < cnt; i++){
+    const o = i * 12, tag = dv.getUint16(o, le);
+    if (!want.has(tag)) continue;
+    const type = dv.getUint16(o + 2, le), count = dv.getUint32(o + 4, le), total = (TYPE_SIZE[type] || 1) * count;
+    let vd, base;
+    if (total <= 4){ vd = dv; base = o + 8; }
+    else { const off = dv.getUint32(o + 8, le); vd = new DataView(await file.slice(off, off + total).arrayBuffer()); base = 0; }
+    if (type === 2){ let s = ''; for (let k = 0; k < count; k++){ const c = vd.getUint8(base + k); if (c) s += String.fromCharCode(c); } tags[tag] = s; continue; }
+    const arr = [];
+    for (let k = 0; k < count; k++){
+      arr.push(type === 3 ? vd.getUint16(base + k * 2, le) : type === 4 ? vd.getUint32(base + k * 4, le) : vd.getUint8(base + k));
+    }
+    tags[tag] = arr;
+  }
+  if (!tags[256] || !tags[257] || !tags[273]) throw new Error('Missing image tags');
+  const w = tags[256][0], hh = tags[257][0];
+  const bps = tags[258] ? tags[258][0] : 1, spp = tags[277] ? tags[277][0] : 1;
+  const comp = tags[259] ? tags[259][0] : 1, planar = tags[284] ? tags[284][0] : 1;
+  const desc = tags[270] || '', offset = tags[273][0];
+  const bytesPer = (bps / 8) * spp, frame = w * hh * bytesPer;
+  const m = /images=(\d+)/.exec(desc);
+  let n = m ? +m[1] : 1;
+  n = Math.max(1, Math.min(n, Math.floor((file.size - offset) / frame)));
+  return {w, h: hh, bps, spp, comp, planar, desc, offset, d: n, le, frame};
+}
+async function loadStack(file, info, onProg){
+  if (info.comp !== 1) throw new Error('Compressed TIFF; only uncompressed is supported');
+  if (info.planar !== 1 && info.spp > 1) throw new Error('Planar RGB is not supported');
+  const ok = (info.spp === 1 && info.bps === 16) || (info.spp === 3 && info.bps === 8);
+  if (!ok) throw new Error('Only 16-bit grayscale or 8-bit RGB is supported (this is ' + info.bps + '-bit x' + info.spp + ')');
+  const total = info.frame * info.d, u8 = new Uint8Array(total), CH = 16 << 20;
+  for (let p = 0; p < total; p += CH){
+    const e = Math.min(total, p + CH);
+    u8.set(new Uint8Array(await file.slice(info.offset + p, info.offset + e).arrayBuffer()), p);
+    onProg(e / total);
+  }
+  if (info.bps === 16){
+    const a = new Uint16Array(u8.buffer);
+    if (!info.le) for (let i = 0; i < a.length; i++) a[i] = ((a[i] & 255) << 8) | (a[i] >> 8);
+    return a;
+  }
+  return u8;
+}
+
+/* ---------- loading ---------- */
+function busy(on, msg, frac){
+  $('#busy').classList.toggle('show', on);
+  if (msg) $('#busy-t').textContent = msg;
+  if (frac != null) $('#busy-p').style.width = Math.round(frac * 100) + '%';
+}
+function classify(file, info){
+  if (info.spp === 3) return 'rgb';
+  const n = file.name.toLowerCase();
+  if (/470|511|gfp|green/.test(n)) return 'gfp';
+  if (/555|586|tdt|tomato|rfp|red/.test(n)) return 'tdt';
+  return S.vols.gfp ? 'tdt' : 'gfp';
+}
+const isJunk = f => /^\./.test(f.name) || /(^|\/)__MACOSX\//.test(f.webkitRelativePath || '') || /^thumbs\.db$/i.test(f.name);
+function markSlots(){
+  for (const k of ['gfp', 'tdt', 'rgb']) $('#slot-' + k).classList.toggle('ok', !!S.vols[k]);
+  $('#slot-json').classList.toggle('ok', !!S.meta);
+}
+async function handleFiles(list){
+  const all = [...list].filter(f => !isJunk(f));
+  const tifs = all.filter(f => /\.tiff?$/i.test(f.name)), jsons = all.filter(f => /\.json$/i.test(f.name));
+  if (!tifs.length && !jsons.length){ toast('No .tif or .json files found in that selection.', 'bad'); return; }
+  busy(true, 'Reading…', 0);
+  const problems = []; let loaded = 0;
+  for (const j of jsons){ try{ const m = JSON.parse(await j.text()); if (m && (m.pixel_spacing_um || m.protocol)) S.meta = m; }catch(e){} }
+  for (let i = 0; i < tifs.length; i++){
+    const f = tifs[i];
+    try{
+      busy(true, 'Reading ' + f.name + '  (' + (i + 1) + ' of ' + tifs.length + ')', 0);
+      const info = await parseTiffInfo(f), k = classify(f, info);
+      for (const o of ['gfp', 'tdt', 'rgb']){ const v = S.vols[o]; if (v && o !== k && (v.w !== info.w || v.h !== info.h)) throw new Error('Image size ' + info.w + '×' + info.h + ' does not match the already loaded ' + v.w + '×' + v.h); }
+      const data = await loadStack(f, info, p => busy(true, null, p));
+      S.vols[k] = {w: info.w, h: info.h, d: info.d, data, name: f.name, spp: info.spp};
+      if (k !== 'rgb') await autoWindow(k);
+      loaded++; await tick();
+    }catch(e){ console.error(f.name, e); problems.push(f.name + ': ' + (e.message || e)); }
+  }
+  busy(false);
+  problems.forEach(p => toast('Skipped ' + p, 'bad'));
+  markSlots();
+  if (loaded || (S.dims && jsons.length)){ afterLoad(); if (loaded) toast('Loaded ' + loaded + ' stack' + (loaded > 1 ? 's' : '') + '.', 'good'); }
+}
+
+/* ---------- histogram / auto window ---------- */
+const HIST = {};
+async function autoWindow(k){
+  const v = S.vols[k], a = v.data, h = new Uint32Array(65536);
+  for (let i = 0; i < a.length; i += 11) h[a[i]]++;
+  HIST[k] = h; await tick();
+  const c = S.ch[k], tot = a.length / 11;
+  const p = q => { const tg = tot * q; let s = 0; for (let i = 0; i < 65536; i++){ s += h[i]; if (s >= tg) return i; } return 65535; };
+  c.min = p(0.5); c.max = Math.max(c.min + 50, p(0.998));
+  rebuildMap(k); syncWin(k);
+}
+function drawHist(k){
+  const cv = $('#hist-' + k), h = HIST[k]; if (!cv) return;
+  const dpr = window.devicePixelRatio || 1, W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+  if (W < 10) return;
+  if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H;
+  const c = cv.getContext('2d'); c.clearRect(0, 0, W, H);
+  if (!h) return;
+  const NB = 100, bins = new Float64Array(NB); let mx = 0;
+  for (let b = 0; b < NB; b++){
+    const lo = toRaw(b * 10), hi = Math.max(lo + 1, toRaw((b + 1) * 10)); let s = 0;
+    for (let i = lo; i < hi && i < 65536; i++) s += h[i];
+    bins[b] = Math.log1p(s); if (bins[b] > mx) mx = bins[b];
+  }
+  const bw = W / NB, col = cssv('--' + k + '-ink');
+  c.fillStyle = col; c.globalAlpha = .6;
+  for (let b = 0; b < NB; b++){ const bh = mx ? bins[b] / mx * (H - 3) : 0; c.fillRect(b * bw, H - bh, Math.ceil(bw) - 1, bh); }
+  c.globalAlpha = 1;
+  const x1 = toSl(S.ch[k].min) / 1000 * W, x2 = toSl(S.ch[k].max) / 1000 * W;
+  c.globalAlpha = .72; c.fillStyle = cssv('--bg'); c.fillRect(0, 0, x1, H); c.fillRect(x2, 0, W - x2, H); c.globalAlpha = 1;
+  c.fillStyle = cssv('--fg'); c.fillRect(Math.round(x1), 0, Math.max(1, dpr), H); c.fillRect(Math.round(x2) - 1, 0, Math.max(1, dpr), H);
+}
+
+/* ---------- after load ---------- */
+function afterLoad(){
+  const fl = S.vols.gfp || S.vols.tdt, any = fl || S.vols.rgb;
+  if (!any) return;
+  const w = any.w, h = any.h, d = fl ? fl.d : S.vols.rgb.d;
+  S.dims = {w, h, d};
+  if (S.meta && S.meta.pixel_spacing_um){
+    const ps = S.meta.pixel_spacing_um, ds = Math.max(1, Math.round((S.meta.total_slices || d) / d));
+    S.voxel = Math.round(ps.x * ds); S.zr = (ps.z || ps.x) / ps.x;
+    $('#voxel').value = S.voxel;
+  }
+  S.pos = {x: Math.round(w / 2), y: Math.round(h / 2), z: Math.round(d / 2)};
+  for (const [id, mx] of [['px', w - 1], ['py', h - 1], ['pz', d - 1]]) $('#' + id).max = mx;
+  syncPos(); resetCams(); detectMice(); computeBoxes(); buildFlipMap(); invalidate3D();
+  for (const k of ['gfp', 'tdt', 'rgb']){
+    const v = S.vols[k];
+    $('#nm-' + k).textContent = FILT[k] + '  ·  ' + (v ? v.name + '  ·  ' + v.d + ' slices' : 'not loaded');
+    $('#c-' + k).classList.toggle('off', !v);
+  }
+  renderInfo();
+  $('#drop').style.display = 'none';
+  $('#stat-out').innerHTML = '';
+  for (const k of ['gfp', 'tdt']) syncWin(k);
+  render();
+}
+function renderInfo(){
+  const d = S.dims, m = S.meta, rows = [];
+  rows.push(['Volume', d.w + ' × ' + d.h + ' × ' + d.d + ' voxels']);
+  rows.push(['Voxel', S.voxel + ' µm' + (m && m.pixel_spacing_um ? '' : ' (assumed)')]);
+  rows.push(['Extent', (d.w * S.voxel / 1000).toFixed(0) + ' × ' + (d.h * S.voxel / 1000).toFixed(0) + ' × ' + (d.d * S.voxel * S.zr / 1000).toFixed(0) + ' mm']);
+  if (m){ rows.push(['Study', esc((m.metadata && m.metadata.study_name) || m.block_display_name || '—')]); rows.push(['Protocol', esc((m.protocol || '—') + (m.fov ? ' · FOV ' + m.fov : ''))]); rows.push(['Acquired', esc((m.started_at || '').slice(0, 10))]); }
+  else rows.push(['Metadata', 'study_detail.json not loaded']);
+  const rv = S.vols.rgb, fl = S.vols.gfp || S.vols.tdt;
+  if (rv && fl && rv.d !== fl.d) rows.push(['Slices', 'fluorescence ' + fl.d + ' / RGB ' + rv.d]);
+  $('#info').innerHTML = rows.map(r => '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>').join('');
+}
+
+/* ---------- window mapping ---------- */
+const toRaw = s => Math.round(Math.pow(s / 1000, 3) * 65535), toSl = v => Math.round(Math.cbrt(v / 65535) * 1000);
+function rebuildMap(k){
+  const c = S.ch[k], m = c.map, mn = c.min, rg = Math.max(1, c.max - mn), ig = 1 / c.gamma;
+  for (let v = 0; v < 65536; v++){
+    let n = (v - mn) / rg; n = n <= 0 ? 0 : n >= 1 ? 1 : n;
+    if (ig !== 1) n = Math.pow(n, ig);
+    m[v] = (n * 255 + .5) | 0;
+  }
+}
+function syncWin(k){
+  const c = S.ch[k];
+  $('#' + k + '-min').value = toSl(c.min); $('#' + k + '-max').value = toSl(c.max);
+  $('#' + k + '-minv').value = c.min; $('#' + k + '-maxv').value = c.max;
+  $('#' + k + '-gam').value = Math.round(c.gamma * 100); $('#' + k + '-gamv').textContent = c.gamma.toFixed(2);
+  drawHist(k);
+}
+let pts3Timer = 0;
+function setWin(k, mn, mx){
+  const c = S.ch[k];
+  c.min = clamp(Math.round(mn), 0, 65534); c.max = clamp(Math.round(mx), c.min + 1, 65535);
+  syncWin(k); rebuildMap(k);
+  clearTimeout(pts3Timer); pts3Timer = setTimeout(() => { if (D3.ready){ rebuildPoints(k); render(); } }, 160);
+  render();
+}
+for (const k of ['gfp', 'tdt']){
+  const lutSel = $('#lut-' + k);
+  lutSel.innerHTML = Object.keys(LUTS).map(n => '<option>' + n + '</option>').join('');
+  lutSel.value = S.ch[k].lutName;
+  $('#lutbar-' + k).style.background = lutGradient(S.ch[k].lut);
+  lutSel.onchange = () => { S.ch[k].lutName = lutSel.value; S.ch[k].lut = LUTS[lutSel.value]; $('#lutbar-' + k).style.background = lutGradient(S.ch[k].lut); render(); };
+  $('#' + k + '-min').oninput = e => setWin(k, toRaw(+e.target.value), S.ch[k].max);
+  $('#' + k + '-max').oninput = e => setWin(k, S.ch[k].min, toRaw(+e.target.value));
+  $('#' + k + '-minv').onchange = e => setWin(k, +e.target.value, S.ch[k].max);
+  $('#' + k + '-maxv').onchange = e => setWin(k, S.ch[k].min, +e.target.value);
+  $('#' + k + '-gam').oninput = e => { S.ch[k].gamma = +e.target.value / 100; syncWin(k); rebuildMap(k); render(); };
+  $('#auto-' + k).onclick = async () => { if (S.vols[k]){ await autoWindow(k); setWin(k, S.ch[k].min, S.ch[k].max); } };
+  $('#vis-' + k).onchange = e => { S.ch[k].on = e.target.checked; render(); };
+  rebuildMap(k); syncWin(k);
+}
+$('#vis-rgb').onchange = e => { S.ch.rgb.on = e.target.checked; render(); };
+$('#rgb-gain').oninput = e => { S.ch.rgb.gain = +e.target.value / 100; $('#rgb-gainv').textContent = S.ch.rgb.gain.toFixed(1); render(); };
+window.addEventListener('resize', () => { drawHist('gfp'); drawHist('tdt'); });
+
+/* ---------- position controls ---------- */
+function syncPos(){
+  for (const a of ['x', 'y', 'z']){ $('#p' + a).value = S.pos[a]; $('#p' + a + 'v').textContent = S.pos[a]; }
+}
+for (const a of ['x', 'y', 'z']) $('#p' + a).oninput = e => { S.pos[a] = +e.target.value; syncPos(); render(); };
+$('#zoff').onchange = e => { S.zoff = Math.round(+e.target.value || 0); invalidate3D(); render(); };
+$('#voxel').onchange = e => { S.voxel = Math.max(1, +e.target.value || 175); if (S.dims) renderInfo(); render(); };
+
+/* ---------- plane extraction + compose ---------- */
+const planeDims = kind => { const {w, h, d} = S.dims; return kind === 'xy' ? {w, h, sx: 1, sy: 1} : kind === 'xz' ? {w, h: d, sx: 1, sy: S.zr} : {w: d, h, sx: S.zr, sy: 1}; };
+const FEATHER = 14;
+function refRow(fm, xx, h){ const top = Math.max(0, fm.slo[xx] - 1), bot = Math.min(h - 1, fm.shi[xx]); return top >= h - 1 - bot ? top : bot; }   // clean board row just outside the box, on the side away from the frame
+function fw(fm, xx, yy){
+  const lo = fm.dlo[xx], hi = fm.dhi[xx]; if (!(yy >= lo && yy < hi)) return 1;
+  const d = Math.min(yy - lo, hi - 1 - yy, xx - fm.bx0[xx], fm.bx1[xx] - 1 - xx);
+  if (d >= FEATHER) return 1; if (d < 0) return 0;
+  const u = (d + .5) / FEATHER; return u * u * (3 - 2 * u);
+}
+function put3(o, t, data, s, so, wt){
+  if (wt >= 1){ o[t] = data[s]; o[t + 1] = data[s + 1]; o[t + 2] = data[s + 2]; return; }
+  const iw = 1 - wt; o[t] = data[s] * wt + data[so] * iw; o[t + 1] = data[s + 1] * wt + data[so + 1] * iw; o[t + 2] = data[s + 2] * wt + data[so + 2] * iw;
+}
+function extractFluor(vol, kind){
+  const {w, h, d, data} = vol, {x, y, z} = S.pos, fm = S.fmap, fl = fm && fm.on;
+  if (kind === 'xy'){
+    if (!fl) return data.subarray(z * w * h, (z + 1) * w * h);
+    const o = new Uint16Array(w * h), mx = fm.mx;
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++){ const sy = sY(fm, xx, yy); o[yy * w + xx] = sy < 0 ? 0 : data[(z * h + sy) * w + mx[xx]]; }
+    return o;
+  }
+  if (kind === 'xz'){
+    const o = new Uint16Array(w * d);
+    if (!fl){ for (let k = 0; k < d; k++){ const s = (k * h + y) * w; o.set(data.subarray(s, s + w), k * w); } return o; }
+    const mx = fm.mx;
+    for (let xx = 0; xx < w; xx++){ const sy = sY(fm, xx, y); if (sy < 0) continue; const sx = mx[xx]; for (let k = 0; k < d; k++) o[k * w + xx] = data[(k * h + sy) * w + sx]; }
+    return o;
+  }
+  const o = new Uint16Array(d * h), sx = fl ? fm.mx[x] : x;
+  for (let k = 0; k < d; k++) for (let yy = 0; yy < h; yy++){ const sy = fl ? sY(fm, x, yy) : yy; o[yy * d + k] = sy < 0 ? 0 : data[(k * h + sy) * w + sx]; }
+  return o;
+}
+function extractRGB(kind){
+  const vol = S.vols.rgb; if (!vol) return null;
+  const {w, h, d: rd, data} = vol, zo = zoffEff(), {x, y, z} = S.pos, D = S.dims.d, fm = S.fmap, fl = fm && fm.on;
+  const rowOf = (xx, yy) => { const sy = sY(fm, xx, yy); return sy >= 0 ? sy : refRow(fm, xx, h); };   // vacated cells continue the board from just outside the box
+  if (kind === 'xy'){
+    const j = z + zo; if (j < 0 || j >= rd) return null;
+    if (!fl) return data.subarray(j * w * h * 3, (j + 1) * w * h * 3);
+    const o = new Uint8Array(w * h * 3), mx = fm.mx;
+    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++){ const s = ((j * h + rowOf(xx, yy)) * w + mx[xx]) * 3, t = (yy * w + xx) * 3; put3(o, t, data, s, ((j * h + refRow(fm, xx, h)) * w + xx) * 3, fw(fm, xx, yy)); }
+    return o;
+  }
+  if (kind === 'xz'){
+    const o = new Uint8Array(w * D * 3);
+    for (let k = 0; k < D; k++){
+      const j = k + zo; if (j < 0 || j >= rd) continue;
+      if (!fl){ const s = (j * h + y) * w * 3; o.set(data.subarray(s, s + w * 3), k * w * 3); continue; }
+      for (let xx = 0; xx < w; xx++){ const s = ((j * h + rowOf(xx, y)) * w + fm.mx[xx]) * 3, t = (k * w + xx) * 3; put3(o, t, data, s, ((j * h + refRow(fm, xx, h)) * w + xx) * 3, fw(fm, xx, y)); }
+    }
+    return o;
+  }
+  const o = new Uint8Array(D * h * 3), sx = fl ? fm.mx[x] : x;
+  for (let k = 0; k < D; k++){ const j = k + zo; if (j < 0 || j >= rd) continue; for (let yy = 0; yy < h; yy++){ const sy = fl ? rowOf(x, yy) : yy, s = ((j * h + sy) * w + sx) * 3, t = (yy * D + k) * 3; put3(o, t, data, s, ((j * h + refRow(fm, x, h)) * w + x) * 3, fl ? fw(fm, x, yy) : 1); } }
+  return o;
+}
+let FC = {};
+function getPlane(kind){
+  if (FC[kind]) return FC[kind];
+  const dm = planeDims(kind);
+  return FC[kind] = {dm, gfp: S.vols.gfp ? extractFluor(S.vols.gfp, kind) : null, tdt: S.vols.tdt ? extractFluor(S.vols.tdt, kind) : null, rgb: extractRGB(kind)};
+}
+function compose(fc, flags, img){
+  const n = fc.dm.w * fc.dm.h, out = img.data, gain = S.ch.rgb.gain, bg = S.canvasWhite ? 255 : 0;
+  const rgb = flags.rgb ? fc.rgb : null, g = flags.gfp ? fc.gfp : null, t = flags.tdt ? fc.tdt : null;
+  const gm = S.ch.gfp.map, tm = S.ch.tdt.map, gl = S.ch.gfp.lut, tl = S.ch.tdt.lut;
+  if (S.canvasWhite){
+    const WG = whiteTab(gl), WT = whiteTab(tl);
+    for (let i = 0, o = 0; i < n; i++, o += 4){
+      let r = 255, gg = 255, b = 255;
+      if (rgb){ const q = i * 3; r = rgb[q] * gain; gg = rgb[q + 1] * gain; b = rgb[q + 2] * gain; }
+      if (g){ const k = gm[g[i]]; if (k){ const q = k * 3; r *= WG[q]; gg *= WG[q + 1]; b *= WG[q + 2]; } }
+      if (t){ const k = tm[t[i]]; if (k){ const q = k * 3; r *= WT[q]; gg *= WT[q + 1]; b *= WT[q + 2]; } }
+      out[o] = r; out[o + 1] = gg; out[o + 2] = b; out[o + 3] = 255;
+    }
+    return;
+  }
+  for (let i = 0, o = 0; i < n; i++, o += 4){
+    let r = bg, gg = bg, b = bg;
+    if (rgb){ const q = i * 3; r = rgb[q] * gain; gg = rgb[q + 1] * gain; b = rgb[q + 2] * gain; }
+    let a = 0, fr = 0, fg = 0, fb = 0;
+    if (g){ const k = gm[g[i]]; if (k){ const q = k * 3; fr += gl[q]; fg += gl[q + 1]; fb += gl[q + 2]; a = k; } }
+    if (t){ const k = tm[t[i]]; if (k){ const q = k * 3; fr += tl[q]; fg += tl[q + 1]; fb += tl[q + 2]; if (k > a) a = k; } }
+    if (a){ const ia = 1 - a / 255; r = r * ia + fr; gg = gg * ia + fg; b = b * ia + fb; }
+    out[o] = r; out[o + 1] = gg; out[o + 2] = b; out[o + 3] = 255;
+  }
+}
+
+/* ---------- panels ---------- */
+let PANELS = [], panelSig = '';
+const ro = new ResizeObserver(() => render());
+function specs(){
+  const v = S.view, V = S.vols, C = S.ch, out = [];
+  const flags = (r, g, t) => ({rgb: r, gfp: g, tdt: t});
+  const ov = () => flags(!!V.rgb && C.rgb.on, !!V.gfp && C.gfp.on, !!V.tdt && C.tdt.on);
+  if (v === '3d') return [{id: '3d', kind: '3d', title: '3D MIP', dot: '#a186bd'}];
+  if (v === '4p') return ['xy', 'xz', 'yz'].map(k => ({id: k + 'ov', kind: k, flags: ov(), title: 'Overlay', dot: '#a186bd'})).concat([{id: '3d', kind: '3d', title: '3D MIP', dot: '#a186bd'}]);
+  const kind = v;
+  if (S.mode === 'overlay') return [{id: kind + 'ov', kind, flags: ov(), title: 'Overlay', dot: '#a186bd'}];
+  if (V.rgb && C.rgb.on) out.push({id: kind + 'rgb', kind, flags: flags(true, false, false), title: chTitle('rgb'), dot: CH_COL.rgb});
+  if (V.gfp && C.gfp.on) out.push({id: kind + 'gfp', kind, flags: flags(false, true, false), title: chTitle('gfp'), dot: CH_COL.gfp});
+  if (V.tdt && C.tdt.on) out.push({id: kind + 'tdt', kind, flags: flags(false, false, true), title: chTitle('tdt'), dot: CH_COL.tdt});
+  if (S.mode === 'tile') out.push({id: kind + 'ov', kind, flags: ov(), title: 'Overlay', dot: '#a186bd'});
+  return out;
+}
+function ensurePanels(sp){
+  const sig = sp.map(s => s.id).join('|'), host = $('#panels');
+  if (sig !== panelSig){
+    ro.disconnect(); host.innerHTML = ''; PANELS = [];
+    for (const s of sp){
+      const el = document.createElement('div'); el.className = 'panel';
+      el.innerHTML = '<div class="tag"><i></i><span></span></div><div class="legend"></div><canvas></canvas>';
+      host.appendChild(el);
+      const p = {spec: s, el, canvas: el.querySelector('canvas'), tagDot: el.querySelector('.tag i'), tagTxt: el.querySelector('.tag span'), legend: el.querySelector('.legend'), lgKey: '', off: document.createElement('canvas')};
+      p.ctx = p.canvas.getContext('2d'); p.octx = p.off.getContext('2d');
+      bindPanel(p); PANELS.push(p); ro.observe(el);
+    }
+    panelSig = sig;
+  } else PANELS.forEach((p, i) => { p.spec = sp[i]; });
+  const n = sp.length, cols = S.view === '4p' ? 2 : S.view === '3d' ? 1 : S.mode === 'side' ? Math.max(1, n) : S.mode === 'tile' ? Math.min(2, n) : 1;
+  host.style.setProperty('--cols', cols); host.style.setProperty('--rows', Math.max(1, Math.ceil(n / cols)));
+}
+const camFor = kind => S.cam[kind] || (S.cam[kind] = (() => { const d = planeDims(kind); return {cx: d.w / 2, cy: d.h / 2, zoom: 1}; })());
+function resetCams(){ S.cam = {}; S.cam3 = {yaw: 0, pitch: 0, zoom: 1, px: 0, py: 0}; }
+function xform(p){
+  const dm = planeDims(p.spec.kind), cam = camFor(p.spec.kind), cw = p.canvas.width, ch = p.canvas.height;
+  const fit = Math.min(cw / (dm.w * dm.sx), ch / (dm.h * dm.sy)) * 0.98;
+  return {dm, cam, cw, ch, sX: fit * cam.zoom * dm.sx, sY: fit * cam.zoom * dm.sy, fit};
+}
+function sizeCanvas(p){
+  const r = p.el.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
+  if (p.canvas.width !== w || p.canvas.height !== h){ p.canvas.width = w; p.canvas.height = h; }
+}
+const RGB_CHIP = 'linear-gradient(90deg,#e0524f,#5ec26a,#4a78e0)';
+function legendItems(p){
+  const f = p.spec.flags, out = [], V = S.vols, C = S.ch;
+  if (p.spec.kind === '3d'){ if (V.gfp && C.gfp.on) out.push('gfp'); if (V.tdt && C.tdt.on) out.push('tdt'); }
+  else { if (f.rgb && V.rgb) out.push('rgb'); if (f.gfp && V.gfp) out.push('gfp'); if (f.tdt && V.tdt) out.push('tdt'); }
+  return out;
+}
+function legendStops(k){ if (k === 'rgb') return ['#e0524f', '#5ec26a', '#4a78e0']; const t = S.ch[k].lut; return [0, 64, 128, 192, 255].map(i => 'rgb(' + t[i * 3] + ',' + t[i * 3 + 1] + ',' + t[i * 3 + 2] + ')'); }
+function legendFor(p){
+  return legendItems(p).map(k => '<div class="lg"><i style="background:' + (k === 'rgb' ? RGB_CHIP : lutGradient(S.ch[k].lut)) + '"></i><span>' + esc(L(k)) + '</span>' + (S.lab[k].desc ? '<small>' + esc(S.lab[k].desc) + '</small>' : '') + '</div>').join('');
+}
+function updateLegend(p){ const h = legendFor(p); if (p.lgKey !== h){ p.legend.innerHTML = h; p.lgKey = h; } }
+function pill(c, text, cx, cy, dpr){
+  c.font = '600 ' + (13 * dpr) + 'px Barlow, sans-serif';
+  const tw = c.measureText(text).width, w = tw + 24 * dpr, h = 25 * dpr, x = cx - w / 2, y = cy - h / 2, r = 4 * dpr;
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  c.fillStyle = 'rgba(10,8,16,.76)'; c.fill(); c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = dpr; c.stroke();
+  c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, cx, cy + .5 * dpr); c.textBaseline = 'alphabetic';
+}
+let rafId = 0;
+function render(){ if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; draw(); }); }
+function draw(){
+  FC = {};
+  const sp = specs();
+  ensurePanels(sp);
+  if (!S.dims){ PANELS.forEach(p => { sizeCanvas(p); p.ctx.fillStyle = canvasCss(); p.ctx.fillRect(0, 0, p.canvas.width, p.canvas.height); }); return; }
+  for (const p of PANELS){
+    sizeCanvas(p);
+    const c = p.ctx; c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = canvasCss(); c.fillRect(0, 0, p.canvas.width, p.canvas.height);
+    p.tagDot.style.background = p.spec.dot; updateLegend(p);
+    if (p.spec.kind === '3d'){ draw3D(p); p.tagTxt.textContent = '3D MIP · drag to rotate'; continue; }
+    const fc = getPlane(p.spec.kind), dm = fc.dm;
+    if (p.off.width !== dm.w || p.off.height !== dm.h){ p.off.width = dm.w; p.off.height = dm.h; p.img = null; }
+    if (!p.img) p.img = p.octx.createImageData(dm.w, dm.h);
+    compose(fc, p.spec.flags, p.img); p.octx.putImageData(p.img, 0, 0);
+    const X = xform(p);
+    c.imageSmoothingEnabled = S.smooth || X.cam.zoom * X.fit < 1.5; c.imageSmoothingQuality = 'high';
+    c.setTransform(X.sX, 0, 0, X.sY, X.cw / 2 - X.cam.cx * X.sX, X.ch / 2 - X.cam.cy * X.sY);
+    c.drawImage(p.off, 0, 0);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    drawOverlays(p, X); drawZrect(p);
+    const kind = p.spec.kind, ax = kind === 'xy' ? 'z ' + S.pos.z + '/' + (S.dims.d - 1) : kind === 'xz' ? 'y ' + S.pos.y + '/' + (S.dims.h - 1) : 'x ' + S.pos.x + '/' + (S.dims.w - 1);
+    p.tagTxt.textContent = kind.toUpperCase() + '  ' + ax + (Math.abs(X.cam.zoom - 1) > .01 ? '  \u00b7  \u00d7' + X.cam.zoom.toFixed(1) : '');
+  }
+}
+function drawOverlays(p, X){
+  const c = p.ctx, kind = p.spec.kind, dpr = window.devicePixelRatio || 1;
+  const sx = ix => (ix - X.cam.cx) * X.sX + X.cw / 2, sy = iy => (iy - X.cam.cy) * X.sY + X.ch / 2;
+  c.lineWidth = Math.max(1, dpr); c.lineJoin = 'round';
+  if (kind !== 'yz' && S.mice.x[0] < S.mice.x[3]){
+    if (S.guides.bounds){
+      c.strokeStyle = 'rgba(242,193,78,.7)'; c.setLineDash([6 * dpr, 5 * dpr]);
+      for (const bx of S.mice.x){ const x = sx(bx); c.beginPath(); c.moveTo(x, 0); c.lineTo(x, X.ch); c.stroke(); }
+      c.setLineDash([]);
+    }
+    if (S.guides.names){
+      const disp = S.fmap && S.fmap.disp, B = S.mice.boxes, boxOf = m => (disp && disp[m] && disp[m].x1 > disp[m].x0) ? disp[m] : (B && B[m]);
+      let maxY1 = 0; for (let m = 0; m < 3; m++){ const b = boxOf(m); if (b && b.y1 > maxY1) maxY1 = b.y1; }
+      const py = (kind === 'xy' && maxY1) ? Math.min(sy(maxY1) + 20 * dpr, X.ch - 56 * dpr) : X.ch - 56 * dpr;
+      for (let m = 0; m < 3; m++){ const b = boxOf(m), xm = sx(b && b.x1 > b.x0 ? (b.x0 + b.x1) / 2 : (S.mice.x[m] + S.mice.x[m + 1]) / 2); pill(c, S.lab.mice[m] || ('Mouse ' + (m + 1)), xm, py, dpr); }
+    }
+    c.lineWidth = Math.max(1, dpr);
+  }
+  if (S.guides.boxes && kind === 'xy' && S.fmap && S.fmap.disp){
+    c.strokeStyle = 'rgba(161,134,189,.9)'; c.lineWidth = Math.max(1, dpr); c.setLineDash([3 * dpr, 3 * dpr]);
+    for (const b of S.fmap.disp){ if (!b.active) continue; c.strokeRect(sx(b.x0), sy(b.y0), (b.x1 - b.x0) * X.sX, (b.y1 - b.y0) * X.sY); }
+    c.setLineDash([]);
+  }
+  const polys = S.roi.list.filter(r => r.kind === kind && r.slice === sliceIdx(kind)).concat(S.roi.cur && S.roi.cur.kind === kind && S.roi.cur.slice === sliceIdx(kind) ? [S.roi.cur] : []);
+  c.strokeStyle = '#b5f23d'; c.lineWidth = Math.max(1.5, 1.5 * dpr);
+  for (const r of polys){
+    if (r.pts.length < 2) continue;
+    c.beginPath(); r.pts.forEach((q, i) => i ? c.lineTo(sx(q[0]), sy(q[1])) : c.moveTo(sx(q[0]), sy(q[1])));
+    if (r !== S.roi.cur){ c.closePath(); c.fillStyle = 'rgba(181,242,61,.12)'; c.fill(); } c.stroke();
+    if (r.id){ c.fillStyle = '#b5f23d'; c.font = '500 ' + (11 * dpr) + 'px JetBrains Mono, monospace'; c.textAlign = 'left'; c.fillText('#' + r.id, sx(r.pts[0][0]) + 4 * dpr, sy(r.pts[0][1]) - 4 * dpr); }
+  }
+  for (const rec of S.org.recs){
+    const col = orgColor(rec.name);
+    for (const o of rec.outlines){
+      if (o.kind !== kind || o.slice !== sliceIdx(kind) || o.pts.length < 2) continue;
+      c.beginPath(); o.pts.forEach((q, i) => i ? c.lineTo(sx(q[0]), sy(q[1])) : c.moveTo(sx(q[0]), sy(q[1]))); c.closePath();
+      c.fillStyle = col + '22'; c.fill(); c.strokeStyle = col; c.lineWidth = Math.max(1.5, 1.6 * dpr); c.stroke();
+      c.font = '600 ' + (11 * dpr) + 'px Barlow, sans-serif'; c.textAlign = 'left'; c.lineWidth = 3 * dpr; c.strokeStyle = 'rgba(0,0,0,.7)';
+      const lt = rec.name, lx = sx(o.pts[0][0]) + 4 * dpr, ly = sy(o.pts[0][1]) - 5 * dpr; c.strokeText(lt, lx, ly); c.fillStyle = col; c.fillText(lt, lx, ly);
+    }
+  }
+  c.lineWidth = Math.max(1, dpr);
+  if (S.cross === 'on' || (S.cross === 'auto' && (S.view === '4p' || S.crossActive))){
+    const {x, y, z} = S.pos;
+    const cx = kind === 'yz' ? sx(z + .5) : sx(x + .5), cy = kind === 'xy' ? sy(y + .5) : kind === 'xz' ? sy(z + .5) : sy(y + .5);
+    c.strokeStyle = 'rgba(161,134,189,.7)'; c.lineWidth = Math.max(1, dpr);
+    c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, X.ch); c.moveTo(0, cy); c.lineTo(X.cw, cy); c.stroke();
+  }
+  // scale bar
+  const ppm = X.sX * 1000 / S.voxel; let L = 1;
+  for (const cand of [1, 2, 5, 10, 20, 50, 100]){ L = cand; if (cand * ppm >= 70 * dpr) break; }
+  const len = L * ppm, bx = 16 * dpr, by = X.ch - 16 * dpr;
+  c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(bx - 8 * dpr, by - 22 * dpr, len + 16 * dpr, 30 * dpr);
+  c.strokeStyle = '#fff'; c.lineWidth = 2 * dpr; c.beginPath(); c.moveTo(bx, by); c.lineTo(bx + len, by); c.moveTo(bx, by - 4 * dpr); c.lineTo(bx, by + 4 * dpr); c.moveTo(bx + len, by - 4 * dpr); c.lineTo(bx + len, by + 4 * dpr); c.stroke();
+  c.fillStyle = '#fff'; c.font = '500 ' + (11 * dpr) + 'px JetBrains Mono, monospace'; c.textAlign = 'center'; c.fillText(L + ' mm', bx + len / 2, by - 8 * dpr);
+}
+
+/* ---------- panel interaction ---------- */
+function toImage(p, ev){
+  const r = p.canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const mx = (ev.clientX - r.left) * dpr, my = (ev.clientY - r.top) * dpr, X = xform(p);
+  return {mx, my, ix: (mx - X.cw / 2) / X.sX + X.cam.cx, iy: (my - X.ch / 2) / X.sY + X.cam.cy, X};
+}
+function setCross(p, ev){
+  const {ix, iy} = toImage(p, ev), {w, h, d} = S.dims, k = p.spec.kind;
+  if (k === 'xy'){ S.pos.x = clamp(Math.floor(ix), 0, w - 1); S.pos.y = clamp(Math.floor(iy), 0, h - 1); }
+  else if (k === 'xz'){ S.pos.x = clamp(Math.floor(ix), 0, w - 1); S.pos.z = clamp(Math.floor(iy), 0, d - 1); }
+  else { S.pos.z = clamp(Math.floor(ix), 0, d - 1); S.pos.y = clamp(Math.floor(iy), 0, h - 1); }
+  syncPos(); render();
+}
+function voxelAt(p, ev){
+  const {ix, iy} = toImage(p, ev), {w, h, d} = S.dims, k = p.spec.kind;
+  let x, y, z;
+  if (k === 'xy'){ x = Math.floor(ix); y = Math.floor(iy); z = S.pos.z; }
+  else if (k === 'xz'){ x = Math.floor(ix); y = S.pos.y; z = Math.floor(iy); }
+  else { z = Math.floor(ix); y = Math.floor(iy); x = S.pos.x; }
+  if (x < 0 || y < 0 || z < 0 || x >= w || y >= h || z >= d) return null;
+  return {x, y, z};
+}
+function bindPanel(p){
+  const cv = p.canvas; let mode = null, lx = 0, ly = 0;
+  cv.oncontextmenu = e => e.preventDefault();
+  cv.onpointerdown = e => {
+    if (!S.dims) return;
+    cv.setPointerCapture(e.pointerId); lx = e.clientX; ly = e.clientY;
+    if (p.spec.kind === '3d') mode = (e.button === 2 || e.shiftKey) ? 'pan3' : 'rot';
+    else if (e.button === 2 || e.button === 1 || e.shiftKey) mode = 'pan';
+    else if (S.zbox){ mode = 'zbox'; const a = toImage(p, e); S.zrect = {p, x0: a.mx, y0: a.my, x1: a.mx, y1: a.my}; render(); }
+    else if (S.roi.tool){ mode = 'roi'; const a = toImage(p, e); S.roi.cur = {kind: p.spec.kind, slice: sliceIdx(p.spec.kind), pts: [[a.ix, a.iy]]}; render(); }
+    else { mode = 'cross'; S.crossActive = true; setCross(p, e); }
+  };
+  cv.onpointermove = e => {
+    if (S.dims && p.spec.kind !== '3d') updateStatus(p, e);
+    if (!mode) return;
+    const dpr = window.devicePixelRatio || 1, dx = (e.clientX - lx) * dpr, dy = (e.clientY - ly) * dpr; lx = e.clientX; ly = e.clientY;
+    if (mode === 'zbox' && S.zrect){ const a = toImage(p, e); S.zrect.x1 = a.mx; S.zrect.y1 = a.my; render(); }
+    else if (mode === 'cross') setCross(p, e);
+    else if (mode === 'pan'){ const X = xform(p); X.cam.cx -= dx / X.sX; X.cam.cy -= dy / X.sY; render(); }
+    else if (mode === 'rot'){ S.cam3.yaw += dx * 0.008; S.cam3.pitch = clamp(S.cam3.pitch + dy * 0.008, -1.6, 1.6); render(); }
+    else if (mode === 'pan3'){ S.cam3.px += dx; S.cam3.py += dy; render(); }
+    else if (mode === 'roi' && S.roi.cur){ const a = toImage(p, e), L = S.roi.cur.pts[S.roi.cur.pts.length - 1]; if (Math.hypot(a.ix - L[0], a.iy - L[1]) > 0.8){ S.roi.cur.pts.push([a.ix, a.iy]); render(); } }
+  };
+  cv.onpointerup = cv.onpointercancel = () => { if (mode === 'zbox') finishZoomBox(p); if (mode === 'roi') finishRoi(); mode = null; if (S.crossActive){ S.crossActive = false; render(); } };
+  cv.ondblclick = e => {
+    if (!S.dims || p.spec.kind === '3d' || S.roi.tool || S.zbox) return;
+    const a = toImage(p, e), f = e.shiftKey ? 0.5 : 2; a.X.cam.zoom = clamp(a.X.cam.zoom * f, 0.5, 40); a.X.cam.cx = a.ix; a.X.cam.cy = a.iy; render();
+  };
+  cv.onwheel = e => {
+    e.preventDefault(); if (!S.dims) return;
+    const k = p.spec.kind;
+    if (k === '3d'){ S.cam3.zoom = clamp(S.cam3.zoom * Math.exp(-e.deltaY * 0.0015), 0.3, 8); render(); return; }
+    if (e.ctrlKey || e.metaKey){
+      const a = toImage(p, e), f = Math.exp(-e.deltaY * 0.0025), X = a.X;
+      X.cam.zoom = clamp(X.cam.zoom * f, 0.5, 40);
+      const X2 = xform(p); X2.cam.cx = a.ix - (a.mx - X2.cw / 2) / X2.sX; X2.cam.cy = a.iy - (a.my - X2.ch / 2) / X2.sY;
+    } else {
+      const st = (e.deltaY > 0 ? 1 : -1) * (e.shiftKey ? 5 : 1), ax = k === 'xy' ? 'z' : k === 'xz' ? 'y' : 'x', mx = ax === 'z' ? S.dims.d - 1 : ax === 'y' ? S.dims.h - 1 : S.dims.w - 1;
+      S.pos[ax] = clamp(S.pos[ax] + st, 0, mx); syncPos();
+    }
+    render();
+  };
+}
+function updateStatus(p, ev){
+  const v = voxelAt(p, ev); if (!v) return;
+  const {w, h} = S.dims, sc = srcXY(v.x, v.y), bgp = sc.y < 0, i = bgp ? 0 : (v.z * h + sc.y) * w + sc.x, parts = [];
+  if (S.vols.gfp) parts.push('<span style="color:var(--gfp-ink)">' + esc(L('gfp')) + '</span> <b>' + (bgp ? 0 : S.vols.gfp.data[i]) + '</b>');
+  if (S.vols.tdt) parts.push('<span style="color:var(--tdt-ink)">' + esc(L('tdt')) + '</span> <b>' + (bgp ? 0 : S.vols.tdt.data[i]) + '</b>');
+  const rv = S.vols.rgb, j = v.z + zoffEff();
+  if (rv && j >= 0 && j < rv.d){ const q = ((j * h + (bgp ? 0 : sc.y)) * w + sc.x) * 3; parts.push('<span style="color:var(--rgb-ink)">' + esc(L('rgb')) + '</span> <b>' + rv.data[q] + ', ' + rv.data[q + 1] + ', ' + rv.data[q + 2] + '</b>'); }
+  $('#st-pos').innerHTML = 'x <b>' + v.x + '</b>&nbsp; y <b>' + v.y + '</b>&nbsp; z <b>' + v.z + '</b>&nbsp; (' + (v.x * S.voxel / 1000).toFixed(1) + ', ' + (v.y * S.voxel / 1000).toFixed(1) + ', ' + (v.z * S.voxel * S.zr / 1000).toFixed(1) + ' mm)';
+  $('#st-val').innerHTML = parts.join('&nbsp;&nbsp;&nbsp;');
+}
+
+/* ---------- toolbar ---------- */
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  S.view = b.dataset.v;
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  if ((S.view === '3d' || S.view === '4p') && S.dims) ensure3D();
+  spinLoop(); render();
+});
+$('#mode').onchange = e => { S.mode = e.target.value; render(); };
+function setZoomBox(on){
+  if (on && S.view === '3d'){ toast('Zoom area works on the 2D images. Use the wheel to zoom the 3D view.', 'bad'); on = false; }
+  if (on && S.roi.tool) setDraw(null);
+  S.zbox = !!on; S.zrect = null; $('#z-box').classList.toggle('on', S.zbox); $('#panels').classList.toggle('zbox', S.zbox); render();
+}
+function finishZoomBox(p){
+  const r = S.zrect; S.zrect = null; if (!r) return;
+  const X = xform(p), x0 = Math.min(r.x0, r.x1), x1 = Math.max(r.x0, r.x1), y0 = Math.min(r.y0, r.y1), y1 = Math.max(r.y0, r.y1);
+  const big = (x1 - x0) > 8 && (y1 - y0) > 8, dpr = window.devicePixelRatio || 1;
+  const ix0 = (x0 - X.cw / 2) / X.sX + X.cam.cx, ix1 = (x1 - X.cw / 2) / X.sX + X.cam.cx, iy0 = (y0 - X.ch / 2) / X.sY + X.cam.cy, iy1 = (y1 - X.ch / 2) / X.sY + X.cam.cy;
+  if (big){
+    const z = Math.min(X.cw * .96 / ((ix1 - ix0) * X.fit * X.dm.sx), X.ch * .96 / ((iy1 - iy0) * X.fit * X.dm.sy));
+    X.cam.zoom = clamp(z, 0.5, 40); X.cam.cx = (ix0 + ix1) / 2; X.cam.cy = (iy0 + iy1) / 2;
+  } else { X.cam.zoom = clamp(X.cam.zoom * 2, 0.5, 40); X.cam.cx = (ix0 + ix1) / 2; X.cam.cy = (iy0 + iy1) / 2; }
+  setZoomBox(false);
+}
+function drawZrect(p){
+  const r = S.zrect; if (!r || r.p !== p) return; const c = p.ctx, dpr = window.devicePixelRatio || 1;
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.lineWidth = 1.5 * dpr; c.setLineDash([6 * dpr, 4 * dpr]); c.strokeStyle = '#ffffff'; c.fillStyle = 'rgba(255,255,255,.12)';
+  c.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); c.strokeRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0); c.restore();
+}
+$('#z-box').onclick = () => { if (!S.dims) return; setZoomBox(!S.zbox); };
+$('#z-smooth').onclick = () => { S.smooth = !S.smooth; $('#z-smooth').classList.toggle('on', S.smooth); render(); };
+document.addEventListener('keydown', e => {
+  const t = e.target && e.target.tagName; if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.key === 'z' || e.key === 'Z') && S.dims){ e.preventDefault(); setZoomBox(!S.zbox); }
+  else if (e.key === 'Escape' && S.zbox) setZoomBox(false);
+});
+const zoomAll = f => { if (!S.dims) return; if (S.view === '3d' || S.view === '4p'){ S.cam3.zoom = clamp(S.cam3.zoom * f, .3, 8); } for (const k of ['xy', 'xz', 'yz']){ const c = camFor(k); c.zoom = clamp(c.zoom * f, .5, 40); } render(); };
+$('#z-in').onclick = () => zoomAll(1.3); $('#z-out').onclick = () => zoomAll(1 / 1.3);
+$('#z-fit').onclick = () => { if (S.dims){ resetCams(); render(); } };
+$('#cam-reset').onclick = () => { S.cam3 = {yaw: 0, pitch: 0, zoom: 1, px: 0, py: 0}; render(); };
+const fileIn = $('#file'), dirIn = $('#dir');
+for (const id of ['#btn-open', '#drop-open']) $(id).onclick = () => fileIn.click();
+for (const id of ['#btn-dir', '#drop-dir']) $(id).onclick = () => dirIn.click();
+fileIn.onchange = () => { handleFiles(fileIn.files); fileIn.value = ''; };
+dirIn.onchange = () => { handleFiles(dirIn.files); dirIn.value = ''; };
+async function entriesToFiles(items){
+  const out = [];
+  const walk = async (en, depth) => {
+    if (en.isFile){ out.push(await new Promise((res, rej) => en.file(res, rej))); }
+    else if (en.isDirectory && depth < 3){
+      const rd = en.createReader();
+      for (;;){ const batch = await new Promise((res, rej) => rd.readEntries(res, rej)); if (!batch.length) break; for (const b of batch) await walk(b, depth + 1); }
+    }
+  };
+  for (const it of items){ const en = it.webkitGetAsEntry && it.webkitGetAsEntry(); if (en) await walk(en, 0); }
+  return out;
+}
+const stage = $('#stage');
+stage.addEventListener('dragover', e => { e.preventDefault(); stage.classList.add('dragging'); });
+stage.addEventListener('dragleave', e => { if (!stage.contains(e.relatedTarget)) stage.classList.remove('dragging'); });
+stage.addEventListener('drop', async e => {
+  e.preventDefault(); stage.classList.remove('dragging');
+  let files = [];
+  try{ if (e.dataTransfer.items && e.dataTransfer.items.length && e.dataTransfer.items[0].webkitGetAsEntry) files = await entriesToFiles([...e.dataTransfer.items]); }catch(err){}
+  if (!files.length) files = [...e.dataTransfer.files];
+  handleFiles(files);
+});
+
+/* ---------- mouse regions ---------- */
+function detectMice(){
+  const {w, h} = S.dims, M = S.mice, rv = S.vols.rgb;
+  let x0 = Math.round(w * .12), x3 = Math.round(w * .92), b1 = Math.round(w * .39), b2 = Math.round(w * .68);
+  if (rv){
+    const cols = new Float64Array(w), a = rv.data, ya = Math.round(h * .10), yb = Math.round(h * .90), xa = Math.round(w * .12), xb = Math.round(w * .92);
+    for (let z = 0; z < rv.d; z += 2) for (let y = ya; y < yb; y += 2){
+      let q = ((z * h + y) * w + xa) * 3;
+      for (let x = xa; x < xb; x++, q += 3){ const r = a[q], g = a[q + 1], b = a[q + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx - mn > 25 || r + g + b < 360) cols[x]++; }
+    }
+    const sm = new Float64Array(w); let mxv = 0;
+    for (let x = 4; x < w - 4; x++){ let s = 0; for (let k = -4; k <= 4; k++) s += cols[x + k]; sm[x] = s / 9; if (sm[x] > mxv) mxv = sm[x]; }
+    const thr = mxv * .06, segs = []; let st = -1;
+    for (let x = xa; x <= xb; x++){ const on = sm[x] > thr; if (on && st < 0) st = x; if ((!on || x === xb) && st >= 0){ segs.push({a: st, b: x, s: 0}); st = -1; } }
+    const merged = [];
+    for (const s of segs){ const l = merged[merged.length - 1]; if (l && s.a - l.b < 20) l.b = s.b; else merged.push({...s}); }
+    for (const s of merged) for (let x = s.a; x < s.b; x++) s.s += sm[x];
+    if (merged.length >= 3){
+      const top = merged.slice().sort((p, q) => q.s - p.s).slice(0, 3).sort((p, q) => p.a - q.a);
+      x0 = Math.max(0, top[0].a - 10); x3 = Math.min(w - 1, top[2].b + 10); b1 = Math.round((top[0].b + top[1].a) / 2); b2 = Math.round((top[1].b + top[2].a) / 2);
+    }
+  }
+  M.x = [x0, b1, b2, x3];
+  M.x.forEach((v, i) => { $('#mx' + i).value = v; });
+}
+const rebuildAllPts = sil => { if (sil === true) computeBoxes(); buildFlipMap(); if (D3.ready){ for (const k of ['gfp', 'tdt']) rebuildPoints(k); if (sil === true) D3.sil = buildSil(D3.f); } render(); };
+for (let i = 0; i < 4; i++) $('#mx' + i).onchange = e => { S.mice.x[i] = Math.round(+e.target.value || 0); rebuildAllPts(true); };
+$('#clip').onchange = rebuildAllPts;
+$('#shown').onchange = e => { S.guides.names = e.target.checked; render(); };
+$('#showb').onchange = e => { S.guides.bounds = e.target.checked; render(); };
+$('#showbox').onchange = e => { S.guides.boxes = e.target.checked; render(); };
+$('#crosssel').onchange = e => { S.cross = e.target.value; render(); };
+$('#stat-run').onclick = async () => {
+  if (!S.dims){ toast('Load data first.', 'bad'); return; }
+  if (!S.vols.gfp && !S.vols.tdt){ toast('Load at least one fluorescence stack.', 'bad'); return; }
+  const X = S.mice.x.slice().sort((a, b) => a - b), {w, h, d} = S.dims;
+  const vcm = Math.pow(S.voxel / 1000, 3) * S.zr, res = {gfp: null, tdt: null};
+  busy(true, 'Computing…', 0);
+  for (const k of ['gfp', 'tdt']){
+    const v = S.vols[k]; if (!v) continue;
+    const cut = +$('#cut-' + k).value || 0, a = v.data, sum = [0, 0, 0], cnt = [0, 0, 0];
+    for (let z = 0; z < d; z++){
+      for (let y = 0; y < h; y++){
+        const base = (z * h + y) * w;
+        for (let m = 0; m < 3; m++){
+          let s = 0, c = 0; const xa = clamp(X[m], 0, w), xb = clamp(X[m + 1], 0, w);
+          for (let x = xa; x < xb; x++){ const val = a[base + x]; if (val > cut){ s += val - cut; c++; } }
+          sum[m] += s; cnt[m] += c;
+        }
+      }
+      if (z % 24 === 0){ busy(true, 'Computing ' + L(k) + '…', z / d); await tick(); }
+    }
+    res[k] = {sum, cnt};
+  }
+  busy(false);
+  const fmt = v => v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : String(Math.round(v));
+  let html = '<table><tr><th></th>' + (res.gfp ? '<th style="color:var(--gfp-ink)">' + esc(L('gfp')) + ' signal</th><th style="color:var(--gfp-ink)">mm&sup3;</th>' : '') + (res.tdt ? '<th style="color:var(--tdt-ink)">' + esc(L('tdt')) + ' signal</th><th style="color:var(--tdt-ink)">mm&sup3;</th>' : '') + '</tr>';
+  for (let m = 0; m < 3; m++){
+    html += '<tr><td>' + S.lab.mice[m] + '</td>';
+    for (const k of ['gfp', 'tdt']) if (res[k]) html += '<td>' + fmt(res[k].sum[m]) + '</td><td>' + (res[k].cnt[m] * vcm).toFixed(1) + '</td>';
+    html += '</tr>';
+  }
+  html += '</table>';
+  const ratio = k => res[k] && res[k].sum[1] > 0 ? (res[k].sum[2] / res[k].sum[1]) : null;
+  const rg = ratio('gfp'), rt = ratio('tdt'), bits = [];
+  if (rg != null) bits.push(esc(L('gfp')) + ' ×' + rg.toFixed(1));
+  if (rt != null) bits.push(esc(L('tdt')) + ' ×' + rt.toFixed(1));
+  if (bits.length) html += '<p class="note">' + esc(S.lab.mice[2]) + ' vs ' + esc(S.lab.mice[1]) + ', total signal: ' + bits.join(', ') + '</p>';
+  $('#stat-out').innerHTML = html;
+};
+
+/* ---------- 3D (MIP by point splatting on a max-pooled volume) ---------- */
+const D3 = {ready: false, building: false, pool: {}, pts: {}, sil: null, f: 3};
+function invalidate3D(){ D3.ready = false; D3.pool = {}; D3.pts = {}; D3.sil = null; if (D3.building) D3.stale = true; if ((S.view === '3d' || S.view === '4p') && S.dims) ensure3D(); }
+function poolVolume(vol, f){
+  const {w, h, d, data} = vol, W = Math.ceil(w / f), H = Math.ceil(h / f), Dd = Math.ceil(d / f), out = new Uint16Array(W * H * Dd), xi = new Int32Array(w);
+  for (let x = 0; x < w; x++) xi[x] = (x / f) | 0;
+  for (let z = 0; z < d; z++){
+    const zo = ((z / f) | 0) * H;
+    for (let y = 0; y < h; y++){
+      const row = (zo + ((y / f) | 0)) * W, s = (z * h + y) * w;
+      for (let x = 0; x < w; x++){ const v = data[s + x], o = row + xi[x]; if (v > out[o]) out[o] = v; }
+    }
+  }
+  return out;
+}
+function buildSil(f){
+  const rv = S.vols.rgb; if (!rv) return null;
+  const {w, h, d} = S.dims, W = Math.ceil(w / f), H = Math.ceil(h / f), Dd = Math.ceil(d / f), cnt = new Uint8Array(W * H * Dd), a = rv.data, zo = zoffEff();
+  const ya = 12, yb = h - 6, xa = Math.round(w * .12), xb = Math.round(w * .92);
+  for (let zr = 0; zr < rv.d; zr++){
+    const zf = zr - zo; if (zf < 0 || zf >= d) continue;
+    const zc = (zf / f) | 0;
+    for (let y = ya; y < yb; y++){
+      const row = (zc * H + ((y / f) | 0)) * W; let q = ((zr * h + y) * w + xa) * 3;
+      for (let x = xa; x < xb; x++, q += 3){
+        const r = a[q], g = a[q + 1], b = a[q + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        if (mx - mn > 25 || r + g + b < 360){ const o = row + ((x / f) | 0); if (cnt[o] < 255) cnt[o]++; }
+      }
+    }
+  }
+  const thr = f * f * f * .3, list = [];
+  for (let i = 0; i < cnt.length; i++) if (cnt[i] >= thr) list.push(i);
+  const step = Math.max(1, Math.ceil(list.length / 500000)), n = Math.ceil(list.length / step), xyz = new Float32Array(n * 3);
+  for (let i = 0, k = 0; i < list.length; i += step, k++){
+    const id = list[i], cx = id % W, cy = ((id / W) | 0) % H, cz = (id / (W * H)) | 0;
+    { const q2 = flipPt(cx * f + f / 2, cy * f + f / 2); xyz[k * 3] = q2[0] - w / 2; xyz[k * 3 + 1] = q2[1] - h / 2; } xyz[k * 3 + 2] = (cz * f + f / 2 - d / 2) * S.zr;
+  }
+  return {xyz, n};
+}
+function rebuildPoints(k){
+  const pool = D3.pool[k]; if (!pool) return;
+  const f = D3.f, {w, h, d} = S.dims, W = Math.ceil(w / f), H = Math.ceil(h / f), thr = Math.max(S.ch[k].min, 0);
+  const clip = $('#clip').checked && S.mice.x[0] < S.mice.x[3], cxa = Math.floor(S.mice.x[0] / f), cxb = Math.ceil(S.mice.x[3] / f);
+  let count = 0; for (let i = 0; i < pool.length; i++) if (pool[i] > thr){ if (clip){ const c0 = i % W; if (c0 < cxa || c0 > cxb) continue; } count++; }
+  const step = Math.max(1, Math.ceil(count / 2000000)), n = Math.ceil(count / step), xyz = new Float32Array(n * 3), val = new Uint16Array(n);
+  let c = 0, seen = 0;
+  for (let i = 0; i < pool.length; i++){
+    const v = pool[i]; if (v <= thr) continue;
+    if (clip){ const c0 = i % W; if (c0 < cxa || c0 > cxb) continue; }
+    if (seen++ % step) continue;
+    const cx = i % W, cy = ((i / W) | 0) % H, cz = (i / (W * H)) | 0;
+    { const q2 = flipPt(cx * f + f / 2, cy * f + f / 2); xyz[c * 3] = q2[0] - w / 2; xyz[c * 3 + 1] = q2[1] - h / 2; } xyz[c * 3 + 2] = (cz * f + f / 2 - d / 2) * S.zr; val[c] = v; c++;
+  }
+  D3.pts[k] = {xyz, val, n: c};
+}
+async function ensure3D(){
+  if (D3.building || D3.ready || !S.dims) return;
+  D3.building = true; D3.stale = false; D3.f = +$('#qual').value; render(); await tick();
+  try{
+    for (const k of ['gfp', 'tdt']){ if (S.vols[k]){ D3.pool[k] = poolVolume(S.vols[k], D3.f); await tick(); rebuildPoints(k); await tick(); } }
+    D3.sil = buildSil(D3.f);
+  }catch(e){ console.error(e); }
+  D3.building = false;
+  if (D3.stale){ D3.stale = false; D3.pool = {}; D3.pts = {}; ensure3D(); return; }
+  D3.ready = true; render();
+}
+$('#qual').onchange = () => { D3.ready = false; D3.pool = {}; D3.pts = {}; D3.sil = null; if (S.dims && (S.view === '3d' || S.view === '4p')) ensure3D(); };
+$('#sil').onchange = () => render();
+let spinning = false;
+function spinLoop(){
+  if (spinning || !$('#spin').checked) return;
+  spinning = true;
+  const step = () => { if (!$('#spin').checked || !(S.view === '3d' || S.view === '4p')){ spinning = false; return; } S.cam3.yaw += 0.012; render(); requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+$('#spin').onchange = spinLoop;
+let buf3 = {};
+function draw3D(p){
+  const c = p.ctx, cw = p.canvas.width, ch = p.canvas.height, dpr = window.devicePixelRatio || 1;
+  if (!D3.ready){
+    c.fillStyle = '#8d98a8'; c.font = (13 * dpr) + 'px Barlow, sans-serif'; c.textAlign = 'center';
+    c.fillText(S.dims ? 'Preparing 3D volume…' : '', cw / 2, ch / 2);
+    if (S.dims) ensure3D();
+    return;
+  }
+  const {w, h} = S.dims, f = D3.f, cam = S.cam3;
+  const scCanvas = Math.min(cw / w, ch / h) * 0.9 * cam.zoom;
+  const q = Math.max(1, Math.floor(f * scCanvas)), bw = Math.max(2, Math.ceil(cw / q)), bh = Math.max(2, Math.ceil(ch / q)), sc = scCanvas / q;
+  const cy_ = Math.cos(cam.yaw), sy_ = Math.sin(cam.yaw), cx_ = Math.cos(cam.pitch), sx_ = Math.sin(cam.pitch);
+  const ox = bw / 2 + cam.px / q, oy = bh / 2 + cam.py / q, N = bw * bh;
+  if (!buf3.g || buf3.N !== N) buf3 = {N, g: new Uint16Array(N), t: new Uint16Array(N), s: new Uint16Array(N)};
+  const splat = (pt, dst, isVal) => {
+    if (!pt) return; const {xyz, n} = pt, val = pt.val;
+    for (let i = 0; i < n; i++){
+      const X = xyz[i * 3], Y = xyz[i * 3 + 1], Z = xyz[i * 3 + 2];
+      const x1 = X * cy_ + Z * sy_, z1 = -X * sy_ + Z * cy_, y1 = Y * cx_ - z1 * sx_;
+      const px = (ox + x1 * sc) | 0, py = (oy + y1 * sc) | 0;
+      if (px < 0 || py < 0 || px >= bw - 1 || py >= bh - 1) continue;
+      const o = py * bw + px;
+      if (isVal){ const v = val[i]; if (v > dst[o]) dst[o] = v; if (v > dst[o + 1]) dst[o + 1] = v; if (v > dst[o + bw]) dst[o + bw] = v; if (v > dst[o + bw + 1]) dst[o + bw + 1] = v; }
+      else { dst[o]++; dst[o + 1]++; dst[o + bw]++; dst[o + bw + 1]++; }
+    }
+  };
+  buf3.g.fill(0); buf3.t.fill(0); buf3.s.fill(0);
+  if ($('#sil').checked) splat(D3.sil, buf3.s, false);
+  if (S.ch.gfp.on) splat(D3.pts.gfp, buf3.g, true);
+  if (S.ch.tdt.on) splat(D3.pts.tdt, buf3.t, true);
+  if (!p.off3 || p.off3.width !== bw || p.off3.height !== bh){ p.off3 = document.createElement('canvas'); p.off3.width = bw; p.off3.height = bh; p.img3 = p.off3.getContext('2d').createImageData(bw, bh); }
+  const W3 = S.canvasWhite, WG = W3 ? whiteTab(S.ch.gfp.lut) : null, WT = W3 ? whiteTab(S.ch.tdt.lut) : null, out = p.img3.data, gm = S.ch.gfp.map, tm = S.ch.tdt.map, gl = S.ch.gfp.lut, tl = S.ch.tdt.lut, G = buf3.g, T = buf3.t, Sil = buf3.s;
+  for (let i = 0, o = 0; i < N; i++, o += 4){
+    const sd = Sil[i]; let r, g, b;
+    if (W3){ const bk = sd ? 255 - (26 * (1 - Math.exp(-sd * 0.05)) + 10) : 255; r = g = b = bk; }
+    else { const bk = sd ? 28 * (1 - Math.exp(-sd * 0.05)) + 6 : 0; r = bk; g = bk * 1.05; b = bk * 1.15; }
+    let a = 0, fr = 0, fg = 0, fb = 0;
+    const kg = gm[G[i]]; if (kg){ const qq = kg * 3; fr += gl[qq]; fg += gl[qq + 1]; fb += gl[qq + 2]; a = kg; }
+    const kt = tm[T[i]]; if (kt){ const qq = kt * 3; fr += tl[qq]; fg += tl[qq + 1]; fb += tl[qq + 2]; if (kt > a) a = kt; }
+    if (W3){ if (kg){ r *= WG[kg * 3]; g *= WG[kg * 3 + 1]; b *= WG[kg * 3 + 2]; } if (kt){ r *= WT[kt * 3]; g *= WT[kt * 3 + 1]; b *= WT[kt * 3 + 2]; } }
+    else if (a){ const ia = 1 - a / 255; r = r * ia + fr; g = g * ia + fg; b = b * ia + fb; }
+    out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = 255;
+  }
+  p.off3.getContext('2d').putImageData(p.img3, 0, 0);
+  c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+  c.drawImage(p.off3, 0, 0, bw * q, bh * q);
+}
+
+/* ---------- ROI measurement ---------- */
+const sliceIdx = kind => kind === 'xy' ? S.pos.z : kind === 'xz' ? S.pos.y : S.pos.x;
+const sliceName = kind => kind === 'xy' ? 'z' : kind === 'xz' ? 'y' : 'x';
+function scanStats(fc, poly){
+  const {w, h} = fc.dm, chans = ['gfp', 'tdt'].filter(k => fc[k]), acc = {};
+  for (const k of chans) acc[k] = {sum: 0, sq: 0, min: Infinity, max: -Infinity};
+  let ymin = Infinity, ymax = -Infinity, count = 0;
+  for (const q of poly){ if (q[1] < ymin) ymin = q[1]; if (q[1] > ymax) ymax = q[1]; }
+  const y0 = Math.max(0, Math.floor(ymin)), y1 = Math.min(h - 1, Math.ceil(ymax)), n = poly.length;
+  for (let y = y0; y <= y1; y++){
+    const yc = y + .5, xs = [];
+    for (let i = 0; i < n; i++){
+      const a = poly[i], b = poly[(i + 1) % n];
+      if ((a[1] <= yc && b[1] > yc) || (b[1] <= yc && a[1] > yc)) xs.push(a[0] + (yc - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+    }
+    xs.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < xs.length; k += 2){
+      const xa = Math.max(0, Math.ceil(xs[k] - .5)), xb = Math.min(w - 1, Math.floor(xs[k + 1] - .5));
+      for (let x = xa; x <= xb; x++){
+        const idx = y * w + x; count++;
+        for (const ch of chans){ const v = fc[ch][idx], A = acc[ch]; A.sum += v; A.sq += v * v; if (v < A.min) A.min = v; if (v > A.max) A.max = v; }
+      }
+    }
+  }
+  return {count, acc};
+}
+function finishRoi(){
+  const r = S.roi.cur; S.roi.cur = null;
+  if (!r || r.pts.length < 3 || r.slice !== sliceIdx(r.kind)){ render(); return; }
+  if (S.roi.mode === 'organ'){ addOutline(r); return; }
+  const fc = getPlane(r.kind), st = scanStats(fc, r.pts);
+  if (!st.count){ render(); return; }
+  const um = S.voxel / 1000, area = st.count * um * um * fc.dm.sx * fc.dm.sy;
+  r.id = ++S.roi.n; r.area = area; r.px = st.count; r.stats = {};
+  for (const k of Object.keys(st.acc)){ const A = st.acc[k], m = A.sum / st.count; r.stats[k] = {mean: m, sd: Math.sqrt(Math.max(0, A.sq / st.count - m * m)), min: A.min, max: A.max}; }
+  S.roi.list.push(r); if (S.roi.list.length > 12) S.roi.list.shift();
+  renderRoi(); render();
+}
+function renderRoi(){
+  const f = v => v >= 100 ? v.toFixed(0) : v.toFixed(1), nm = {gfp: [L('gfp'), 'var(--gfp-ink)'], tdt: [L('tdt'), 'var(--tdt-ink)']};
+  $('#roi-out').innerHTML = S.roi.list.slice().reverse().map(r =>
+    '<div class="roi-card"><b>#' + r.id + '</b> <span class="sub">' + r.kind.toUpperCase() + ' ' + sliceName(r.kind) + ' ' + r.slice + ' &middot; ' + r.area.toFixed(2) + ' mm&sup2; &middot; ' + r.px + ' px</span><dl class="kv">' +
+    Object.keys(r.stats).map(k => { const s = r.stats[k]; return '<dt style="color:' + nm[k][1] + '">' + esc(nm[k][0]) + '</dt><dd>mean ' + f(s.mean) + ' &middot; SD ' + f(s.sd) + ' &middot; min ' + s.min + ' &middot; max ' + s.max + '</dd>'; }).join('') + '</dl></div>').join('');
+}
+function setDraw(mode){ if (mode && S.zbox) setZoomBox(false);
+  S.roi.mode = mode; S.roi.tool = !!mode;
+  $('#tool-roi').classList.toggle('on', mode === 'roi'); $('#org-draw').classList.toggle('on', mode === 'organ');
+  $('#panels').classList.toggle('roi', !!mode);
+  $('#roi-hint').textContent = mode === 'roi' ? 'Press and drag on an XY, XZ or YZ image. Release to close the outline and measure.' : 'Turn on ROI tool in the toolbar, then drag on an image to outline an organ.';
+  $('#org-draw').textContent = mode === 'organ' ? 'Drawing\u2026 (click to stop)' : 'Draw outlines';
+}
+$('#tool-roi').onclick = () => setDraw(S.roi.tool && S.roi.mode === 'roi' ? null : 'roi');
+$('#roi-clear').onclick = () => { S.roi.list = []; S.roi.cur = null; $('#roi-out').innerHTML = ''; render(); };
+$('#roi-copy').onclick = async () => {
+  if (!S.roi.list.length){ toast('No ROIs to copy yet.'); return; }
+  const g1 = L('gfp'), t1 = L('tdt'), rows = [['ROI', 'plane', 'slice', 'area_mm2', 'pixels', g1 + '_mean', g1 + '_SD', g1 + '_min', g1 + '_max', t1 + '_mean', t1 + '_SD', t1 + '_min', t1 + '_max'].join('\t')];
+  for (const r of S.roi.list){ const g = r.stats.gfp || {}, t = r.stats.tdt || {}; rows.push([r.id, r.kind.toUpperCase(), r.slice, r.area.toFixed(3), r.px, g.mean, g.sd, g.min, g.max, t.mean, t.sd, t.min, t.max].map(v => v == null ? '' : typeof v === 'number' ? +v.toFixed(2) : v).join('\t')); }
+  const txt = rows.join('\n');
+  try{ await navigator.clipboard.writeText(txt); toast('Copied. Paste into Excel or Sheets.', 'good'); }
+  catch(e){ $('#roi-out').insertAdjacentHTML('afterbegin', '<textarea readonly rows="6" style="width:100%;font:11px var(--mono);background:var(--surface2);color:var(--fg);border:1px solid var(--line2);border-radius:6px;margin-top:8px">' + esc(txt) + '</textarea>'); }
+};
+
+/* ---------- saved views (browser-local) ---------- */
+const VKEY = 'cft-visualization-views';
+function readViews(){ try{ return JSON.parse(localStorage.getItem(VKEY) || '{}'); }catch(e){ return {}; } }
+function writeViews(v){ try{ localStorage.setItem(VKEY, JSON.stringify(v)); }catch(e){ toast('This browser blocked saving views.', 'bad'); } }
+function refreshViews(){ $('#sv-list').innerHTML = Object.keys(readViews()).map(n => '<option>' + esc(n) + '</option>').join(''); }
+$('#sv-save').onclick = () => {
+  const name = $('#sv-name').value.trim() || ('View ' + new Date().toLocaleTimeString()), v = readViews(), c = S.ch;
+  v[name] = {view: S.view, mode: S.mode, zoff: S.zoff,
+    gfp: {on: c.gfp.on, lut: c.gfp.lutName, min: c.gfp.min, max: c.gfp.max, gamma: c.gfp.gamma},
+    tdt: {on: c.tdt.on, lut: c.tdt.lutName, min: c.tdt.min, max: c.tdt.max, gamma: c.tdt.gamma},
+    rgb: {on: c.rgb.on, gain: c.rgb.gain}};
+  writeViews(v); refreshViews(); $('#sv-list').value = name; $('#sv-name').value = ''; toast('Saved “' + name + '”.', 'good');
+};
+$('#sv-load').onclick = () => {
+  const v = readViews()[$('#sv-list').value]; if (!v) return;
+  for (const k of ['gfp', 'tdt']){
+    const s = v[k], c = S.ch[k]; c.on = s.on; c.lutName = LUTS[s.lut] ? s.lut : c.lutName; c.lut = LUTS[c.lutName]; c.gamma = s.gamma; c.min = s.min; c.max = s.max;
+    $('#vis-' + k).checked = c.on; $('#lut-' + k).value = c.lutName; $('#lutbar-' + k).style.background = lutGradient(c.lut); rebuildMap(k); syncWin(k);
+  }
+  S.ch.rgb.on = v.rgb.on; S.ch.rgb.gain = v.rgb.gain; $('#vis-rgb').checked = v.rgb.on; $('#rgb-gain').value = Math.round(v.rgb.gain * 100); $('#rgb-gainv').textContent = v.rgb.gain.toFixed(1);
+  S.mode = v.mode; $('#mode').value = v.mode; S.zoff = v.zoff; $('#zoff').value = v.zoff;
+  S.view = v.view; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x.dataset.v === S.view));
+  if (S.dims) invalidate3D();
+  spinLoop(); render();
+};
+$('#sv-del').onclick = () => { const v = readViews(); delete v[$('#sv-list').value]; writeViews(v); refreshViews(); };
+
+/* ---------- editable labels, flip, appearance ---------- */
+const LKEY = 'cft-visualization-labels', AKEY = 'cft-visualization-look';
+function saveLabels(){ try{ localStorage.setItem(LKEY, JSON.stringify(S.lab)); }catch(e){} }
+(function loadLabels(){
+  try{
+    const v = JSON.parse(localStorage.getItem(LKEY) || 'null'); if (!v) return;
+    for (const k of ['gfp', 'tdt', 'rgb']) if (v[k]) S.lab[k] = {name: String(v[k].name || '').slice(0, 40), desc: String(v[k].desc || '').slice(0, 80)};
+    if (Array.isArray(v.mice)) S.lab.mice = [0, 1, 2].map(i => String(v.mice[i] == null ? MICE[i] : v.mice[i]).slice(0, 30));
+  }catch(e){}
+})();
+function applyLabels(){ $('#cutl-gfp').textContent = L('gfp'); $('#cutl-tdt').textContent = L('tdt'); }
+for (const k of ['gfp', 'tdt', 'rgb']){
+  const n = $('#lab-' + k + '-name'), d = $('#lab-' + k + '-desc');
+  n.value = S.lab[k].name; d.value = S.lab[k].desc;
+  n.oninput = () => { S.lab[k].name = n.value; saveLabels(); applyLabels(); render(); };
+  d.oninput = () => { S.lab[k].desc = d.value; saveLabels(); render(); };
+}
+for (let i = 0; i < 3; i++){
+  const n = $('#mn' + i); n.value = S.lab.mice[i];
+  n.oninput = () => { S.lab.mice[i] = n.value; saveLabels(); refreshOrgMice(); render(); };
+  $('#mf' + i).onchange = e => {
+    S.flip[i] = e.target.checked; buildFlipMap();
+    if (S.roi.list.length){ S.roi.list = []; $('#roi-out').innerHTML = ''; toast('ROIs were cleared because the orientation changed.'); }
+    if (D3.ready){ for (const k of ['gfp', 'tdt']) rebuildPoints(k); D3.sil = buildSil(D3.f); }
+    render();
+  };
+}
+function orientationChanged(){
+  buildFlipMap();
+  if (S.roi.list.length){ S.roi.list = []; $('#roi-out').innerHTML = ''; toast('ROIs were cleared because the orientation changed.'); }
+  if (S.org.recs.length){ S.org.recs = []; renderOrgList(); toast('Organ outlines were cleared because the orientation changed. Load saved outlines to restore them.'); }
+  if (D3.ready){ for (const k of ['gfp', 'tdt']) rebuildPoints(k); D3.sil = buildSil(D3.f); }
+  render();
+}
+$('#alignrow').onchange = e => { S.align = e.target.checked; orientationChanged(); };
+applyLabels();
+function setTheme(t, save){
+  document.documentElement.setAttribute('data-theme', t);
+  document.querySelectorAll('#seg-theme button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  if (save) saveLook();
+  drawHist('gfp'); drawHist('tdt'); render();
+}
+function setCanvas(c, save){
+  S.canvasWhite = c === 'white'; $('#app').dataset.canvas = c;
+  document.querySelectorAll('#seg-canvas button').forEach(b => b.classList.toggle('on', b.dataset.c === c));
+  if (save) saveLook(); render();
+}
+function saveLook(){ try{ localStorage.setItem(AKEY, JSON.stringify({theme: document.documentElement.getAttribute('data-theme'), canvas: S.canvasWhite ? 'white' : 'black'})); }catch(e){} }
+document.querySelectorAll('#seg-theme button').forEach(b => b.onclick = () => setTheme(b.dataset.t, true));
+document.querySelectorAll('#seg-canvas button').forEach(b => b.onclick = () => setCanvas(b.dataset.c, true));
+(function initLook(){
+  let look = null; try{ look = JSON.parse(localStorage.getItem(AKEY) || 'null'); }catch(e){}
+  const sysLight = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches;
+  const hostTheme = document.documentElement.getAttribute('data-theme');
+  setTheme((look && look.theme) || hostTheme || (sysLight ? 'light' : 'dark'), false);
+  setCanvas((look && look.canvas) || 'black', false);
+})();
+
+/* ---------- export: image + video ---------- */
+let DL = null;
+(async () => { try{ DL = (window.claude && claude.use) ? await claude.use('downloads') : null; }catch(e){ DL = null; } })();
+function rr(c, x, y, w, h, r, fill, stroke){
+  c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  c.fillStyle = fill; c.fill(); if (stroke){ c.strokeStyle = stroke; c.lineWidth = 1; c.stroke(); }
+}
+function drawTagLegend(c, p, x, y, w, k){
+  c.textBaseline = 'middle'; c.textAlign = 'left';
+  c.font = '500 ' + (11 * k) + 'px JetBrains Mono, monospace';
+  const txt = p.tagTxt.textContent, tw = c.measureText(txt).width;
+  rr(c, x + 10 * k, y + 9 * k, tw + 28 * k, 22 * k, 4 * k, 'rgba(10,8,16,.66)', 'rgba(255,255,255,.12)');
+  c.fillStyle = p.spec.dot; c.beginPath(); c.arc(x + 10 * k + 11 * k, y + 20 * k, 3.5 * k, 0, 7); c.fill();
+  c.fillStyle = '#f3f1f8'; c.fillText(txt, x + 10 * k + 20 * k, y + 20.5 * k);
+  let ly = y + 9 * k;
+  for (const key of legendItems(p)){
+    const nm = L(key), ds = S.lab[key].desc || '';
+    c.font = '600 ' + (12.5 * k) + 'px Barlow, sans-serif'; const nw = c.measureText(nm).width;
+    c.font = '500 ' + (12 * k) + 'px Barlow, sans-serif'; const dw = ds ? c.measureText(ds).width : 0;
+    const pw = 8 * k + 26 * k + 8 * k + nw + (ds ? 8 * k + dw : 0) + 10 * k, ph = 24 * k, px = x + w - 10 * k - pw;
+    rr(c, px, ly, pw, ph, 4 * k, 'rgba(10,8,16,.68)', 'rgba(255,255,255,.12)');
+    const stops = legendStops(key), g = c.createLinearGradient(px + 8 * k, 0, px + 34 * k, 0);
+    stops.forEach((col, i) => g.addColorStop(i / (stops.length - 1), col));
+    c.fillStyle = g; c.fillRect(px + 8 * k, ly + 8 * k, 26 * k, 8 * k); c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 1; c.strokeRect(px + 8 * k, ly + 8 * k, 26 * k, 8 * k);
+    c.fillStyle = '#fff'; c.font = '600 ' + (12.5 * k) + 'px Barlow, sans-serif'; c.fillText(nm, px + 42 * k, ly + 12.5 * k);
+    if (ds){ c.fillStyle = '#bdb6cc'; c.font = '500 ' + (12 * k) + 'px Barlow, sans-serif'; c.fillText(ds, px + 42 * k + nw + 8 * k, ly + 12.5 * k); }
+    ly += ph + 5 * k;
+  }
+  c.textBaseline = 'alphabetic';
+}
+function composeStage(out, maxW){
+  const st = $('#stage'), sr = st.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  let W = Math.round(sr.width * dpr), H = Math.round(sr.height * dpr);
+  const sc = Math.min(1, maxW / W); W = Math.max(2, Math.round(W * sc) & ~1); H = Math.max(2, Math.round(H * sc) & ~1);
+  if (out.width !== W || out.height !== H){ out.width = W; out.height = H; }
+  const c = out.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = cssv('--line'); c.fillRect(0, 0, W, H);
+  const k = W / sr.width;
+  for (const p of PANELS){
+    const pr = p.el.getBoundingClientRect(), x = (pr.left - sr.left) * k, y = (pr.top - sr.top) * k, w = pr.width * k, h = pr.height * k;
+    c.drawImage(p.canvas, x, y, w, h); drawTagLegend(c, p, x, y, w, k);
+  }
+  const study = S.meta && S.meta.metadata && S.meta.metadata.study_name;
+  c.font = '500 ' + (11 * k) + 'px JetBrains Mono, monospace'; c.textAlign = 'right'; c.lineJoin = 'round'; c.lineWidth = 3 * k; c.strokeStyle = 'rgba(0,0,0,.6)'; c.fillStyle = 'rgba(255,255,255,.8)';
+  const wm = 'CFT Visualization' + (study ? '  ·  ' + study : ''); c.strokeText(wm, W - 10 * k, H - 8 * k); c.fillText(wm, W - 10 * k, H - 8 * k);
+  return out;
+}
+async function saveFile(filename, blob){
+  if (!DL){
+    const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000); toast('Saved ' + filename, 'good'); return true;
+  }
+  try{ await DL.save({filename, data: blob}); toast('Saved ' + filename, 'good'); return true; }
+  catch(e){ if (e && e.code === 'declined') return false; toast('Could not save: ' + ((e && (e.message || e.code)) || 'unknown error'), 'bad'); return false; }
+}
+$('#btn-export').onclick = () => { if (!S.dims){ toast('Load data first.', 'bad'); return; } $('#exp').hidden = false; };
+$('#exp-x').onclick = () => { $('#exp').hidden = true; };
+$('#iv-x').onclick = () => { $('#imgview').hidden = true; };
+$('#exp').addEventListener('click', e => { if (e.target.id === 'exp') $('#exp').hidden = true; });
+$('#exp-png').onclick = async () => {
+  draw(); const out = composeStage(document.createElement('canvas'), 2560);
+  const blob = await new Promise(r => out.toBlob(r, 'image/png'));
+  if (!blob){ toast('Could not create the image.', 'bad'); return; }
+  const at = S.view === 'xy' ? '-z' + S.pos.z : S.view === 'xz' ? '-y' + S.pos.y : S.view === 'yz' ? '-x' + S.pos.x : '';
+  $('#exp').hidden = true; await saveFile('cft-' + S.view + at + '.png', blob);
+};
+let recCancel = false;
+$('#busy-cancel').onclick = () => { recCancel = true; };
+async function recordVideo(){
+  if (!S.dims){ toast('Load data first.', 'bad'); return; }
+  if (!window.MediaRecorder){ toast('This browser cannot record video.', 'bad'); return; }
+  const mime = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+  if (!mime){ toast('This browser has no supported video format.', 'bad'); return; }
+  const type = $('#exp-type').value, secs = +$('#exp-len').value, fps = +$('#exp-fps').value, N = Math.max(2, Math.round(secs * fps));
+  $('#exp').hidden = true;
+  const keep = {pos: {...S.pos}, cam3: {...S.cam3}};
+  if (type === 'rot' && !(S.view === '3d' || S.view === '4p')) document.querySelector('#tabs button[data-v="3d"]').click();
+  if (type === 'rot'){ ensure3D(); for (let t = 0; t < 900 && !D3.ready; t++) await new Promise(r => setTimeout(r, 100)); if (!D3.ready){ toast('The 3D volume was not ready.', 'bad'); return; } }
+  recCancel = false; busy(true, 'Recording…', 0); $('#busy-cancel').hidden = false;
+  const axis = S.view === 'xz' ? 'y' : S.view === 'yz' ? 'x' : 'z', mx = axis === 'z' ? S.dims.d - 1 : axis === 'y' ? S.dims.h - 1 : S.dims.w - 1;
+  const out = document.createElement('canvas'); await new Promise(r => setTimeout(r, 60)); draw(); composeStage(out, 1920);
+  const stream = out.captureStream(0), track = stream.getVideoTracks()[0];
+  const rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 8000000}), chunks = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise(r => { rec.onstop = r; });
+  rec.start();
+  const t0 = performance.now();
+  try{
+    for (let i = 0; i < N && !recCancel; i++){
+      if (type === 'rot') S.cam3.yaw = keep.cam3.yaw + (i / N) * Math.PI * 2;
+      else { S.pos[axis] = Math.round(i / (N - 1) * mx); syncPos(); }
+      draw(); composeStage(out, 1920); if (track.requestFrame) track.requestFrame();
+      busy(true, 'Recording… ' + Math.round((i + 1) / N * 100) + '%', (i + 1) / N);
+      const wait = t0 + (i + 1) * 1000 / fps - performance.now(); await new Promise(r => setTimeout(r, Math.max(0, wait)));
+    }
+  } finally {
+    rec.stop(); await stopped; track.stop();
+    S.pos = keep.pos; S.cam3 = keep.cam3; syncPos(); render(); busy(false); $('#busy-cancel').hidden = true;
+  }
+  if (recCancel){ toast('Recording cancelled.'); return; }
+  const blob = new Blob(chunks, {type: mime.split(';')[0]});
+  if (!blob.size){ toast('The recording was empty.', 'bad'); return; }
+  await saveFile('cft-' + (type === 'rot' ? '3d-rotation' : 'scroll-' + axis) + '.' + (mime.indexOf('video/mp4') === 0 ? 'mp4' : 'webm'), blob);
+}
+$('#exp-vid').onclick = () => { recordVideo().catch(e => { console.error(e); busy(false); $('#busy-cancel').hidden = true; toast('Recording failed: ' + (e.message || e), 'bad'); }); };
+
+/* ---------- organs: 3D regions from outlines on a few slices ---------- */
+const orgKey = (m, n) => m + '|' + n;
+const getRec = (m, n, create) => { let r = S.org.recs.find(x => x.mouse === m && x.name === n); if (!r && create){ r = {mouse: m, name: n, outlines: [], stats: null}; S.org.recs.push(r); } return r; };
+function refreshOrgMice(){
+  const sel = $('#org-mouse'); sel.innerHTML = [0, 1, 2].map(i => '<option value="' + i + '">' + esc(S.lab.mice[i] || ('Mouse ' + (i + 1))) + '</option>').join(''); sel.value = S.org.mouse;
+  renderOrgList();
+}
+function refreshOrgNames(){
+  const opt = n => '<option' + (n === S.org.name ? ' selected' : '') + '>' + esc(n) + '</option>';
+  $('#org-name').innerHTML = '<optgroup label="CNS">' + ORG_PRESET.CNS.map(opt).join('') + '</optgroup><optgroup label="Peripheral">' + ORG_PRESET.Peripheral.map(opt).join('') + '</optgroup>' + (S.org.custom.length ? '<optgroup label="Custom">' + S.org.custom.map(opt).join('') + '</optgroup>' : '');
+}
+$('#org-mouse').onchange = e => { S.org.mouse = +e.target.value; renderOrgList(); };
+$('#org-name').onchange = e => { S.org.name = e.target.value; renderOrgList(); };
+$('#org-add').onclick = () => {
+  const n = $('#org-custom').value.trim(); if (!n) return;
+  if (!allOrgans().includes(n)) S.org.custom.push(n);
+  S.org.name = n; $('#org-custom').value = ''; refreshOrgNames(); renderOrgList();
+};
+$('#org-draw').onclick = () => setDraw(S.roi.tool && S.roi.mode === 'organ' ? null : 'organ');
+$('#org-undo').onclick = () => { const r = getRec(S.org.mouse, S.org.name, false); if (r && r.outlines.length){ r.outlines.pop(); r.stats = null; if (!r.outlines.length) S.org.recs.splice(S.org.recs.indexOf(r), 1); renderOrgList(); render(); } };
+$('#org-clear').onclick = () => { const r = getRec(S.org.mouse, S.org.name, false); if (r){ S.org.recs.splice(S.org.recs.indexOf(r), 1); renderOrgList(); render(); } };
+function addOutline(o){
+  const rec = getRec(S.org.mouse, S.org.name, false);
+  if (rec && rec.outlines.length && rec.outlines[0].kind !== o.kind){ toast('This organ already has ' + rec.outlines[0].kind.toUpperCase() + ' outlines. Use one view per organ, or press Clear organ first.', 'bad'); render(); return; }
+  if (o.kind !== 'yz'){
+    const X = S.mice.x.slice().sort((a, b) => a - b), cx = o.pts.reduce((a, q) => a + q[0], 0) / o.pts.length, m = S.org.mouse;
+    if (cx < X[m] || cx >= X[m + 1]) toast('That outline is outside the ' + (S.lab.mice[m] || 'selected') + ' region. Check the Mouse selector.', 'bad');
+  }
+  const r = getRec(S.org.mouse, S.org.name, true); r.outlines.push({kind: o.kind, slice: o.slice, pts: o.pts}); r.stats = null;
+  renderOrgList(); render();
+}
+function renderOrgList(){
+  const f = v => v >= 100 ? v.toFixed(0) : v.toFixed(1);
+  const rows = S.org.recs.slice().sort((a, b) => a.mouse - b.mouse || allOrgans().indexOf(a.name) - allOrgans().indexOf(b.name)).map(r => {
+    const sl = [...new Set(r.outlines.map(o => o.slice))].sort((a, b) => a - b), ax = r.outlines[0].kind === 'xy' ? 'z' : r.outlines[0].kind === 'xz' ? 'y' : 'x';
+    let st = r.outlines.length + ' outline' + (r.outlines.length > 1 ? 's' : '') + ' · ' + r.outlines[0].kind.toUpperCase() + ' ' + ax + ' ' + sl[0] + (sl.length > 1 ? '–' + sl[sl.length - 1] : '');
+    if (r.stats){ st += ' · ' + r.stats.volume.toFixed(1) + ' mm³'; for (const k of ['gfp', 'tdt']) if (r.stats[k]) st += ' · ' + esc(L(k)) + ' ' + f(r.stats[k].mean); }
+    return '<div class="orgrow' + (r.mouse === S.org.mouse && r.name === S.org.name ? ' sel' : '') + '" data-k="' + orgKey(r.mouse, r.name) + '"><span class="pip" style="background:' + orgColor(r.name) + '"></span><b>' + esc(S.lab.mice[r.mouse] || ('Mouse ' + (r.mouse + 1))) + ' · ' + esc(r.name) + '</b><button class="ghost" data-del="1" title="Remove this organ">×</button><span class="st">' + st + '</span></div>';
+  }).join('');
+  $('#org-list').innerHTML = rows;
+}
+$('#org-list').addEventListener('click', e => {
+  const row = e.target.closest('.orgrow'); if (!row) return;
+  const [m, ...rest] = row.dataset.k.split('|'), n = rest.join('|'), r = getRec(+m, n, false); if (!r) return;
+  if (e.target.dataset.del){ S.org.recs.splice(S.org.recs.indexOf(r), 1); renderOrgList(); render(); return; }
+  S.org.mouse = +m; S.org.name = n; $('#org-mouse').value = m; refreshOrgNames();
+  const o = r.outlines[0], ax = o.kind === 'xy' ? 'z' : o.kind === 'xz' ? 'y' : 'x'; S.pos[ax] = o.slice; syncPos();
+  document.querySelector('#tabs button[data-v="' + o.kind + '"]').click(); renderOrgList();
+});
+
+function fillPoly(mask, bw, bh, pts, ox, oy){
+  let ymin = 1e9, ymax = -1e9; for (const q of pts){ if (q[1] < ymin) ymin = q[1]; if (q[1] > ymax) ymax = q[1]; }
+  const y0 = Math.max(0, Math.floor(ymin - oy)), y1 = Math.min(bh - 1, Math.ceil(ymax - oy)), n = pts.length;
+  for (let y = y0; y <= y1; y++){
+    const yc = y + oy + .5, xs = [];
+    for (let i = 0; i < n; i++){ const a = pts[i], b = pts[(i + 1) % n]; if ((a[1] <= yc && b[1] > yc) || (b[1] <= yc && a[1] > yc)) xs.push(a[0] + (yc - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); }
+    xs.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < xs.length; k += 2){ const xa = Math.max(0, Math.ceil(xs[k] - .5 - ox)), xb = Math.min(bw - 1, Math.floor(xs[k + 1] - .5 - ox)); for (let x = xa; x <= xb; x++) mask[y * bw + x] = 1; }
+  }
+}
+function chamfer(seed, bw, bh){
+  const n = bw * bh, d = new Int32Array(n), INF = 1 << 28;
+  for (let i = 0; i < n; i++) d[i] = seed[i] ? 0 : INF;
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++){
+    const i = y * bw + x; let v = d[i]; if (!v) continue;
+    if (x > 0) v = Math.min(v, d[i - 1] + 3);
+    if (y > 0){ v = Math.min(v, d[i - bw] + 3); if (x > 0) v = Math.min(v, d[i - bw - 1] + 4); if (x < bw - 1) v = Math.min(v, d[i - bw + 1] + 4); }
+    d[i] = v;
+  }
+  for (let y = bh - 1; y >= 0; y--) for (let x = bw - 1; x >= 0; x--){
+    const i = y * bw + x; let v = d[i];
+    if (x < bw - 1) v = Math.min(v, d[i + 1] + 3);
+    if (y < bh - 1){ v = Math.min(v, d[i + bw] + 3); if (x < bw - 1) v = Math.min(v, d[i + bw + 1] + 4); if (x > 0) v = Math.min(v, d[i + bw - 1] + 4); }
+    d[i] = v;
+  }
+  return d;
+}
+function signedDist(mask, bw, bh){
+  const inv = new Uint8Array(mask.length); for (let i = 0; i < mask.length; i++) inv[i] = mask[i] ? 0 : 1;
+  const din = chamfer(mask, bw, bh), dout = chamfer(inv, bw, bh), s = new Float32Array(mask.length);
+  for (let i = 0; i < s.length; i++) s[i] = (din[i] - dout[i]) / 3;   // negative inside the organ
+  return s;
+}
+function planeAt(vol, kind, axis, idx){ const keep = S.pos[axis]; S.pos[axis] = idx; const a = extractFluor(vol, kind); S.pos[axis] = keep; return a; }
+async function computeOrgan(rec){
+  const O = rec.outlines, kind = O[0].kind, dm = planeDims(kind), W = dm.w, H = dm.h, axis = kind === 'xy' ? 'z' : kind === 'xz' ? 'y' : 'x';
+  let minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
+  for (const o of O) for (const q of o.pts){ if (q[0] < minx) minx = q[0]; if (q[0] > maxx) maxx = q[0]; if (q[1] < miny) miny = q[1]; if (q[1] > maxy) maxy = q[1]; }
+  const ox = Math.max(0, Math.floor(minx) - 2), oy = Math.max(0, Math.floor(miny) - 2), bw = Math.min(W, Math.ceil(maxx) + 3) - ox, bh = Math.min(H, Math.ceil(maxy) + 3) - oy;
+  if (bw < 2 || bh < 2) return null;
+  const by = new Map(); for (const o of O){ if (!by.has(o.slice)) by.set(o.slice, []); by.get(o.slice).push(o.pts); }
+  const keys = [...by.keys()].sort((a, b) => a - b);
+  const masks = keys.map(k => { const m = new Uint8Array(bw * bh); for (const pts of by.get(k)) fillPoly(m, bw, bh, pts, ox, oy); return m; });
+  const sd = keys.length > 1 ? masks.map(m => signedDist(m, bw, bh)) : null;
+  const chans = ['gfp', 'tdt'].filter(k => S.vols[k]), acc = {}; for (const k of chans) acc[k] = {sum: 0, sq: 0};
+  let count = 0, j = 0;
+  for (let s = keys[0]; s <= keys[keys.length - 1]; s++){
+    let mask;
+    while (j + 1 < keys.length && keys[j + 1] <= s) j++;
+    if (keys[j] === s) mask = masks[j];
+    else { const t = (s - keys[j]) / (keys[j + 1] - keys[j]); mask = new Uint8Array(bw * bh); const A = sd[j], B = sd[j + 1]; for (let i = 0; i < mask.length; i++) mask[i] = ((1 - t) * A[i] + t * B[i]) <= 0 ? 1 : 0; }
+    const pl = {}; for (const k of chans) pl[k] = planeAt(S.vols[k], kind, axis, s);
+    for (let y = 0; y < bh; y++){
+      const row = (oy + y) * W + ox;
+      for (let x = 0; x < bw; x++){
+        if (!mask[y * bw + x]) continue; count++;
+        for (const k of chans){ const v = pl[k][row + x], a = acc[k]; a.sum += v; a.sq += v * v; }
+      }
+    }
+    if ((s & 7) === 0) await tick();
+  }
+  if (!count) return null;
+  const st = {kind, slices: [keys[0], keys[keys.length - 1]], outlineSlices: keys.length, voxels: count, volume: count * Math.pow(S.voxel / 1000, 3) * S.zr};
+  for (const k of chans){ const m = acc[k].sum / count; st[k] = {mean: m, sd: Math.sqrt(Math.max(0, acc[k].sq / count - m * m))}; }
+  return st;
+}
+async function computeAllOrgans(){
+  const todo = S.org.recs.filter(r => r.outlines.length);
+  if (!todo.length){ toast('Draw at least one organ outline first.', 'bad'); return false; }
+  busy(true, 'Computing organs…', 0);
+  try{
+    for (let i = 0; i < todo.length; i++){ busy(true, 'Computing ' + todo[i].name + '…', i / todo.length); todo[i].stats = await computeOrgan(todo[i]); await tick(); }
+  } finally { busy(false); }
+  renderOrgList();
+  const bad = todo.filter(r => !r.stats).map(r => r.name);
+  if (bad.length) toast('No voxels were found for: ' + bad.join(', '), 'bad');
+  return true;
+}
+$('#org-calc').onclick = async () => { if (!S.dims) return; if (await computeAllOrgans()) toast('Computed ' + S.org.recs.filter(r => r.stats).length + ' organ region(s).', 'good'); };
+
+/* ----- report ----- */
+function repData(ch){
+  const names = allOrgans().filter(n => S.org.recs.some(r => r.name === n && r.stats && r.stats[ch]));
+  return {names, val: names.map(n => [0, 1, 2].map(m => { const r = getRec(m, n, false); return r && r.stats && r.stats[ch] ? r.stats[ch].mean : null; }))};
+}
+const MOUSE_COL = ['#a8a2b8', '#5f87d6', '#e5527a'];
+function drawReport(cv, ch, log){
+  const c = cv.getContext('2d'), W = cv.width, H = cv.height, k = W / 1800, d = repData(ch);
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = cssv('--surface'); c.fillRect(0, 0, W, H);
+  const fg = cssv('--fg'), mute = cssv('--mute'), line = cssv('--line2');
+  c.textBaseline = 'alphabetic';
+  if (!d.names.length){ c.textAlign = 'center'; c.fillStyle = mute; c.font = (28 * k) + 'px Barlow, sans-serif'; c.fillText('No computed organs yet. Outline organs, then press Compute.', W / 2, H / 2); return; }
+  const flat = d.val.flat().filter(v => v != null), mx = Math.max(...flat), pos = flat.filter(v => v > 0), mn = pos.length ? Math.min(...pos) : 1;
+  let lo, hi; if (log){ lo = Math.pow(10, Math.floor(Math.log10(Math.max(mn, 1e-3)))); hi = Math.pow(10, Math.ceil(Math.log10(Math.max(mx, lo * 10)))); if (hi <= lo) hi = lo * 10; } else { lo = 0; const e = Math.pow(10, Math.floor(Math.log10(Math.max(mx, 1)))); hi = Math.ceil(mx / e) * e; }
+  // panels: CNS (D) and Peripheral + custom (E)
+  const groups = [{t: 'CNS', n: ORG_PRESET.CNS}, {t: 'Peripheral', n: ORG_PRESET.Peripheral.concat(S.org.custom)}]
+    .map(g => ({t: g.t, idx: d.names.map((n, i) => g.n.includes(n) ? i : -1).filter(i => i >= 0)})).filter(g => g.idx.length);
+  const T0 = 150 * k, B0 = H - 250 * k, PH = B0 - T0, GAP = 90 * k, LM = 120 * k, RM = 30 * k;
+  const totalN = groups.reduce((a, g) => a + g.idx.length, 0), avail = W - LM - RM - GAP * (groups.length - 1) - 40 * k * groups.length;
+  const Y = v => log ? B0 - (Math.log10(Math.max(v, lo)) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo)) * PH : B0 - (v - lo) / (hi - lo) * PH;
+  const ticks = []; if (log){ for (let e = Math.log10(lo); e <= Math.log10(hi) + 1e-9; e++) ticks.push(Math.pow(10, Math.round(e))); } else { for (let i = 0; i <= 5; i++) ticks.push(lo + (hi - lo) * i / 5); }
+  const sup = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+  const tl = t => { if (!log) return t >= 1000 ? (t / 1000) + 'k' : String(+t.toFixed(1)); const e = Math.round(Math.log10(t)); return '10' + String(Math.abs(e)).split('').map(x => sup[+x]).join(''); };
+  c.font = '600 ' + (30 * k) + 'px Barlow, sans-serif'; c.fillStyle = fg; c.textAlign = 'left';
+  c.fillText(L(ch) + (S.lab[ch].desc ? '  ·  ' + S.lab[ch].desc : ''), LM, 44 * k);
+  c.font = '500 ' + (22 * k) + 'px Barlow, sans-serif'; c.fillStyle = mute; c.fillText('Mean fluorescence per organ (raw 16-bit units)', LM, 78 * k);
+  // legend (right, top)
+  let lx = W - RM; c.textAlign = 'right'; c.font = '500 ' + (24 * k) + 'px Barlow, sans-serif';
+  for (let m = 2; m >= 0; m--){ const nm = S.lab.mice[m] || ('Mouse ' + (m + 1)), w = c.measureText(nm).width; c.fillStyle = fg; c.fillText(nm, lx, 50 * k); lx -= w + 10 * k; c.fillStyle = MOUSE_COL[m]; c.fillRect(lx - 22 * k, 32 * k, 22 * k, 22 * k); lx -= 52 * k; }
+  let x0 = LM;
+  groups.forEach((g, gi) => {
+    const pw = avail * g.idx.length / totalN + 40 * k, L0 = x0, R0 = x0 + pw;
+    c.font = '700 ' + (30 * k) + 'px Barlow, sans-serif'; c.fillStyle = fg; c.textAlign = 'center'; c.fillText(g.t, (L0 + R0) / 2, T0 - 34 * k);
+    c.strokeStyle = line; c.lineWidth = 1.5 * k; c.fillStyle = mute; c.font = '500 ' + (22 * k) + 'px Barlow, sans-serif'; c.textAlign = 'right';
+    for (const t of ticks){ const y = Y(t); c.globalAlpha = .5; c.beginPath(); c.moveTo(L0, y); c.lineTo(R0, y); c.stroke(); c.globalAlpha = 1; if (gi === 0) c.fillText(tl(t), L0 - 12 * k, y + 8 * k); }
+    c.strokeStyle = mute; c.beginPath(); c.moveTo(L0, T0); c.lineTo(L0, B0); c.lineTo(R0, B0); c.stroke();
+    const gw = (R0 - L0) / g.idx.length, bwid = Math.min(40 * k, gw * .26);
+    g.idx.forEach((i, j) => {
+      const gx = L0 + j * gw + gw / 2;
+      for (let m = 0; m < 3; m++){
+        const v = d.val[i][m]; if (v == null) continue; const x = gx + (m - 1) * (bwid + 3 * k) - bwid / 2, y = Y(v);
+        c.fillStyle = MOUSE_COL[m]; c.fillRect(x, y, bwid, Math.max(1, B0 - y)); c.beginPath(); c.arc(x + bwid / 2, y, 5 * k, 0, 7); c.fillStyle = surf(); c.fill(); c.lineWidth = 2 * k; c.strokeStyle = fg; c.stroke();
+      }
+      c.save(); c.translate(gx + 8 * k, B0 + 24 * k); c.rotate(-Math.PI / 4); c.textAlign = 'right'; c.fillStyle = fg; c.font = '500 ' + (24 * k) + 'px Barlow, sans-serif'; c.fillText(d.names[i], 0, 0); c.restore();
+    });
+    x0 = R0 + GAP;
+  });
+  c.save(); c.translate(36 * k, (T0 + B0) / 2); c.rotate(-Math.PI / 2); c.textAlign = 'center'; c.fillStyle = mute; c.font = '500 ' + (24 * k) + 'px Barlow, sans-serif'; c.fillText('Mean fluorescence', 0, 0); c.restore();
+  function surf(){ return cssv('--surface'); }
+}
+function repCSV(){
+  const rows = [['mouse', 'organ', 'plane', 'slices', 'volume_mm3', 'voxels', L('gfp') + '_mean', L('gfp') + '_SD', L('tdt') + '_mean', L('tdt') + '_SD'].join(',')];
+  const q = v => '"' + String(v).replace(/"/g, '""') + '"', n = v => v == null ? '' : +(+v).toFixed(3);
+  for (const m of [0, 1, 2]) for (const nm of allOrgans()){ const r = getRec(m, nm, false); if (!r || !r.stats) continue; const s = r.stats, g = s.gfp || {}, t = s.tdt || {};
+    rows.push([q(S.lab.mice[m]), q(nm), s.kind.toUpperCase(), s.slices[0] + '-' + s.slices[1], n(s.volume), s.voxels, n(g.mean), n(g.sd), n(t.mean), n(t.sd)].join(',')); }
+  return rows.join('\n');
+}
+function openReport(){
+  const chs = ['gfp', 'tdt'].filter(k => S.vols[k]);
+  $('#rep-ch').innerHTML = chs.map(k => '<option value="' + k + '">' + esc(L(k)) + (S.lab[k].desc ? ' · ' + esc(S.lab[k].desc) : '') + '</option>').join('');
+  $('#rep').hidden = false; drawReport($('#rep-cv'), $('#rep-ch').value || 'gfp', $('#rep-log').checked);
+}
+$('#org-report').onclick = async () => {
+  if (!S.dims) return;
+  if (S.org.recs.some(r => r.outlines.length && !r.stats)){ if (!(await computeAllOrgans())) return; }
+  openReport();
+};
+$('#rep-x').onclick = () => { $('#rep').hidden = true; };
+$('#rep').addEventListener('click', e => { if (e.target.id === 'rep') $('#rep').hidden = true; });
+$('#rep-ch').onchange = $('#rep-log').onchange = () => drawReport($('#rep-cv'), $('#rep-ch').value || 'gfp', $('#rep-log').checked);
+$('#rep-png').onclick = async () => { const ch = $('#rep-ch').value || 'gfp'; drawReport($('#rep-cv'), ch, $('#rep-log').checked); const blob = await new Promise(r => $('#rep-cv').toBlob(r, 'image/png')); if (blob) await saveFile('cft-organs-' + ch + '.png', blob); };
+$('#rep-csv').onclick = async () => { await saveFile('cft-organs.csv', new Blob([repCSV()], {type: 'text/csv'})); };
+$('#rep-copy').onclick = async () => { try{ await navigator.clipboard.writeText(repCSV()); toast('Copied. Paste into Excel or Sheets.', 'good'); }catch(e){ toast('Copy was blocked. Use Save CSV instead.', 'bad'); } };
+
+/* ----- save / load outlines ----- */
+$('#org-save').onclick = async () => {
+  if (!S.org.recs.length){ toast('No outlines to save yet.', 'bad'); return; }
+  const data = {app: 'cft-visualization', version: 1, dims: S.dims, flip: S.flip, align: S.align, mice: S.mice.x, custom: S.org.custom, recs: S.org.recs.map(r => ({mouse: r.mouse, name: r.name, outlines: r.outlines}))};
+  await saveFile('cft-organ-outlines.json', new Blob([JSON.stringify(data)], {type: 'application/json'}));
+};
+$('#org-load').onclick = () => { if (!S.dims){ toast('Load the image data first.', 'bad'); return; } $('#org-file').click(); };
+$('#org-file').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try{
+    const d = JSON.parse(await f.text());
+    if (!d || d.app !== 'cft-visualization' || !Array.isArray(d.recs)) throw new Error('This is not a saved outline file.');
+    if (d.dims.w !== S.dims.w || d.dims.h !== S.dims.h || d.dims.d !== S.dims.d) throw new Error('The outlines were drawn on a stack of a different size (' + d.dims.w + '×' + d.dims.h + '×' + d.dims.d + ').');
+    S.flip = d.flip.slice(0, 3); S.align = !!d.align; if (Array.isArray(d.mice) && d.mice.length === 4){ S.mice.x = d.mice.slice(); d.mice.forEach((v, i) => { $('#mx' + i).value = v; }); computeBoxes(); }
+    for (let i = 0; i < 3; i++) $('#mf' + i).checked = !!S.flip[i]; $('#alignrow').checked = S.align; buildFlipMap();
+    if (D3.ready){ for (const k of ['gfp', 'tdt']) rebuildPoints(k); D3.sil = buildSil(D3.f); }
+    S.org.custom = (d.custom || []).filter(n => typeof n === 'string').slice(0, 40);
+    S.org.recs = d.recs.map(r => ({mouse: r.mouse | 0, name: String(r.name), outlines: r.outlines.map(o => ({kind: o.kind, slice: o.slice | 0, pts: o.pts})), stats: null}));
+    S.roi.list = []; $('#roi-out').innerHTML = ''; refreshOrgNames(); renderOrgList(); render(); toast('Loaded ' + S.org.recs.length + ' organ region(s). Press Compute.', 'good');
+  }catch(err){ toast(err.message || 'Could not read that file.', 'bad'); }
+};
+refreshOrgNames(); refreshOrgMice();
+
+/* ---------- boot ---------- */
+refreshViews(); markSlots();
+render();
+</script>
