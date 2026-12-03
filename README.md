@@ -30,3 +30,6 @@ Click **Open files** and select the TIFF stacks.
 - Compressed TIFFs are not supported
 - Organ values are mean raw intensities inside the interpolated region. They are only as accurate
   as the outlines you draw.
+
+## License
+MIT
