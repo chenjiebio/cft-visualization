@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://chenjiebio.github.io/cryo-fluorescence-tomography-viewer/sitemap.xml
