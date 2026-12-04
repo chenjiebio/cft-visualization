@@ -1,4 +1,6 @@
-# CFT Visualization
+# CFT Visualization: Cryo-Fluorescence Tomography Viewer
+
+**Open the viewer: https://chenjiebio.github.io/cryo-fluorescence-tomography-viewer/**
 
 A single-file, browser-based viewer for cryo-fluorescence tomography (CFT) stacks.
 Everything runs locally in your browser. Your data is never uploaded.
