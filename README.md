@@ -23,8 +23,13 @@ Click **Open files** and select the TIFF stacks.
 - Fluorescence: uncompressed ImageJ TIFF stacks, 16-bit grayscale
 - RGB: uncompressed ImageJ TIFF stack, 8-bit RGB
 - Optional `study_detail.json` for voxel size
-- A whole stack is loaded into memory, so use a downsampled copy for large scans
-  (about 240 MB per channel works well)
+- Large stacks (more than about 1.4 GB per file, for example the original-size scans) open a
+  "Large dataset" window. Choose a downsample factor and, optionally, a region (X, Y and Z in
+  original pixels). The files are read slice by slice and shrunk on the fly, so a 30 to 43 GB stack
+  fits in browser memory. Nothing is uploaded. Default is x5 over the whole field, which reads about
+  20 GB from disk in about 1.5 minutes on a fast drive.
+- To look closely at one organ, use **Dataset, Load region** to reload the area on screen at a
+  higher resolution (x1 or x2) from the same files.
 
 ## Limits
 - Compressed TIFFs are not supported
